@@ -121,7 +121,7 @@ npm install
 # Create environment file
 cp .env.example .env
 # Add your API key to .env:
-# VITE_FORTNITE_API_KEY=your_api_key_here
+# FORTNITE_API_KEY=your_api_key_here
 
 # Start the development server
 npm run dev
@@ -132,7 +132,7 @@ npm run dev
 Create a `.env` file in the root directory:
 
 ```env
-VITE_FORTNITE_API_KEY=your_api_key_here
+FORTNITE_API_KEY=your_api_key_here
 ```
 
 Get your free API key at [dash.fortnite-api.com](https://dash.fortnite-api.com) by logging in with Discord.

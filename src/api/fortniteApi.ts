@@ -1,27 +1,45 @@
-// In development: call fortnite-api.com directly
-// In production: call through our Vercel proxy (hides the API key)
-const isDev = import.meta.env.DEV
+const buildUrl = (
+  path: string,
+  params?: Record<string, string>
+): string => {
+  const url = new URL('/api/proxy', window.location.origin)
 
-const buildUrl = (path: string, params?: Record<string, string>): string => {
-  if (isDev) {
-    const url = new URL(`https://fortnite-api.com/${path}`)
-    if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
-    return url.toString()
-  } else {
-    const url = new URL('/api/proxy', window.location.origin)
-    url.searchParams.set('path', path)
-    if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
-    return url.toString()
+  url.searchParams.set('path', path)
+
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      url.searchParams.set(key, value)
+    })
   }
+
+  return url.toString()
 }
 
-const API_KEY = import.meta.env.VITE_FORTNITE_API_KEY
-
-const fetchFN = async (path: string, params?: Record<string, string>) => {
+const fetchFN = async (
+  path: string,
+  params?: Record<string, string>
+) => {
   const url = buildUrl(path, params)
-  const headers: Record<string, string> = isDev ? { 'Authorization': API_KEY } : {}
-  const res  = await fetch(url, { headers })
-  return res.json()
+
+  const res = await fetch(url)
+
+  let data: any
+
+  try {
+    data = await res.json()
+  } catch {
+    throw new Error(`Invalid response from server (${res.status})`)
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      data?.error ??
+        data?.message ??
+        `Fortnite API request failed with status ${res.status}`
+    )
+  }
+
+  return data
 }
 
 export const getItemShop = async () => {
@@ -49,16 +67,39 @@ export const getPlayerStats = async (
   timeWindow: 'season' | 'lifetime' = 'lifetime'
 ): Promise<{ data: PlayerStats; platform: string }> => {
   const platforms = ['epic', 'psn', 'xbl'] as const
+
   const results = await Promise.allSettled(
     platforms.map(async accountType => {
-      const data = await fetchFN('v2/stats/br/v2', { name, accountType, timeWindow })
-      if (data.status !== 200) throw new Error('not found')
-      return { data: data.data as PlayerStats, platform: accountType }
+      const data = await fetchFN('v2/stats/br/v2', {
+        name,
+        accountType,
+        timeWindow,
+      })
+
+      if (data.status !== 200) {
+        throw new Error('Player not found')
+      }
+
+      return {
+        data: data.data as PlayerStats,
+        platform: accountType,
+      }
     })
   )
-  const found = results.find(r => r.status === 'fulfilled') as
-    PromiseFulfilledResult<{ data: PlayerStats; platform: string }> | undefined
-  if (!found) throw new Error('Player not found on any platform')
+
+  const found = results.find(
+    result => result.status === 'fulfilled'
+  ) as
+    | PromiseFulfilledResult<{
+        data: PlayerStats
+        platform: string
+      }>
+    | undefined
+
+  if (!found) {
+    throw new Error('Player not found on any platform')
+  }
+
   return found.value
 }
 
@@ -105,17 +146,40 @@ export interface BRCosmetic {
   id: string
   name: string
   description: string
-  type: { value: string; displayValue: string }
-  rarity: { value: string; displayValue: string }
-  series?: { value: string; image: string; colors: string[] }
-  set?: { value: string; text: string }
-  introduction?: { chapter: string; season: string; text: string }
+  type: {
+    value: string
+    displayValue: string
+  }
+  rarity: {
+    value: string
+    displayValue: string
+  }
+  series?: {
+    value: string
+    image: string
+    colors: string[]
+  }
+  set?: {
+    value: string
+    text: string
+  }
+  introduction?: {
+    chapter: string
+    season: string
+    text: string
+  }
   images: {
     smallIcon: string
     icon: string
     featured: string | null
-    lego?: { small: string; large: string }
-    bean?: { small: string; large: string }
+    lego?: {
+      small: string
+      large: string
+    }
+    bean?: {
+      small: string
+      large: string
+    }
   }
   added: string
   shopHistory?: string[]
@@ -151,8 +215,14 @@ export interface InputStats {
 }
 
 export interface PlayerStats {
-  account: { id: string; name: string }
-  battlePass: { level: number; progress: number }
+  account: {
+    id: string
+    name: string
+  }
+  battlePass: {
+    level: number
+    progress: number
+  }
   image?: string
   stats: {
     all?: InputStats
