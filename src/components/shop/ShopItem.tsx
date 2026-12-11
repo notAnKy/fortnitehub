@@ -2,31 +2,10 @@ import { useState } from 'react'
 import type { ShopEntry, ShopItem } from '../../types/fortnite'
 import ItemDetailModal from './ItemDetailModal'
 import BundleModal from './BundleModal'
+import { getRarityStyle } from '../../lib/rarity'
 
 interface Props {
   entry: ShopEntry
-}
-
-const rarityColors: Record<string, string> = {
-  common: 'from-gray-500 to-gray-700',
-  uncommon: 'from-green-600 to-green-800',
-  rare: 'from-blue-500 to-blue-800',
-  epic: 'from-purple-500 to-purple-900',
-  legendary: 'from-yellow-500 to-orange-700',
-  mythic: 'from-yellow-300 to-yellow-600',
-  exotic: 'from-teal-400 to-cyan-700',
-  transcendent: 'from-red-500 to-pink-900',
-}
-
-const rarityBorder: Record<string, string> = {
-  common: 'border-gray-500',
-  uncommon: 'border-green-500',
-  rare: 'border-blue-500',
-  epic: 'border-purple-500',
-  legendary: 'border-yellow-500',
-  mythic: 'border-yellow-300',
-  exotic: 'border-cyan-400',
-  transcendent: 'border-pink-500',
 }
 
 const VBuckIcon = () => (
@@ -49,8 +28,7 @@ const ShopItemCard = ({ entry }: Props) => {
   if (!hasContent) return null
 
   const rarity = mainItem?.rarity?.value ?? mainCar?.rarity?.value ?? mainInstrument?.rarity?.value ?? 'common'
-  const gradient = rarityColors[rarity] ?? rarityColors.common
-  const border = rarityBorder[rarity] ?? 'border-white/20'
+  const { gradient, border } = getRarityStyle(rarity)
 
   // Get display name
   const displayName = isBundle

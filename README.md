@@ -97,7 +97,7 @@
 | **TypeScript** | Type safety |
 | **Vite** | Build tool & dev server |
 | **Tailwind CSS v4** | Styling |
-| **React Router v6** | Client-side routing |
+| **React Router v7** | Client-side routing |
 | **fortnite-api.com** | Data source |
 
 ---

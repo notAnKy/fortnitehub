@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getNews } from '../api/fortniteApi'
-import type { NewsData, NewsMotd, NewsMessage } from '../api/fortniteApi'
+import type { NewsData, NewsMotd, NewsMessage } from '../types/fortnite'
 
 type Tab = 'br' | 'stw' | 'creative'
 

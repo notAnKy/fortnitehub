@@ -1,28 +1,7 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { getAllBRCosmetics, getNewCosmetics } from '../api/fortniteApi'
-import type { BRCosmetic } from '../api/fortniteApi'
-
-const rarityColors: Record<string, string> = {
-  common:       'from-gray-500 to-gray-700',
-  uncommon:     'from-green-600 to-green-800',
-  rare:         'from-blue-500 to-blue-800',
-  epic:         'from-purple-500 to-purple-900',
-  legendary:    'from-yellow-500 to-orange-700',
-  mythic:       'from-yellow-300 to-yellow-600',
-  exotic:       'from-teal-400 to-cyan-700',
-  transcendent: 'from-red-500 to-pink-900',
-}
-
-const rarityBorder: Record<string, string> = {
-  common:       'border-gray-500/40',
-  uncommon:     'border-green-500/40',
-  rare:         'border-blue-500/40',
-  epic:         'border-purple-500/40',
-  legendary:    'border-yellow-500/40',
-  mythic:       'border-yellow-300/40',
-  exotic:       'border-cyan-400/40',
-  transcendent: 'border-pink-500/40',
-}
+import type { BRCosmetic } from '../types/fortnite'
+import { getRarityStyle } from '../lib/rarity'
 
 const TYPE_FILTERS = [
   { label: 'All',             value: 'all'          },
@@ -44,7 +23,7 @@ const PAGE_SIZE = 60
 // ── Modal ──────────────────────────────────────────────────────────────────────
 const CosmeticModal = ({ item, onClose }: { item: BRCosmetic; onClose: () => void }) => {
   const rarity   = item.rarity?.value ?? 'common'
-  const gradient = rarityColors[rarity] ?? rarityColors.common
+  const { gradient } = getRarityStyle(rarity)
   const image    = item.images?.featured ?? item.images?.icon ?? item.images?.smallIcon
   const hasLego  = !!(item.images?.lego?.large || item.images?.lego?.small)
   const hasBean  = !!(item.images?.bean?.large || item.images?.bean?.small)
@@ -172,8 +151,7 @@ const CosmeticModal = ({ item, onClose }: { item: BRCosmetic; onClose: () => voi
 // ── Card ───────────────────────────────────────────────────────────────────────
 const CosmeticCard = ({ item, onClick }: { item: BRCosmetic; onClick: () => void }) => {
   const rarity   = item.rarity?.value ?? 'common'
-  const gradient = rarityColors[rarity] ?? rarityColors.common
-  const border   = rarityBorder[rarity] ?? 'border-white/20'
+  const { gradient, borderFaint: border } = getRarityStyle(rarity)
   const image    = item.images?.icon ?? item.images?.smallIcon
 
   return (

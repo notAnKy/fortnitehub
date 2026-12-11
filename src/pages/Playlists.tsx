@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { getPlaylists } from '../api/fortniteApi'
-import type { Playlist } from '../api/fortniteApi'
+import type { Playlist } from '../types/fortnite'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 const isZeroBuild = (p: Playlist) =>

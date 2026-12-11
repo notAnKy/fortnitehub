@@ -20,6 +20,35 @@ const ALLOWED_QUERY_PARAMS: Record<string, Set<string>> = {
   'v1/playlists': new Set(),
 }
 
+// How long (seconds) Vercel's CDN may serve a cached copy of each endpoint.
+// The shop is special-cased below: it is cached until the next 00:00 UTC reset.
+const CDN_CACHE_SECONDS: Record<string, number> = {
+  'v1/map': 3600,
+  'v1/playlists': 3600,
+  'v2/cosmetics/br': 3600,
+  'v2/cosmetics/new': 900,
+  'v2/news': 900,
+  'v2/stats/br/v2': 300,
+}
+
+const secondsUntilShopReset = (): number => {
+  const now = new Date()
+  const reset = new Date(now)
+  reset.setUTCHours(24, 0, 0, 0)
+  // Never cache for less than a minute; the reset boundary itself is fuzzy.
+  return Math.max(60, Math.floor((reset.getTime() - now.getTime()) / 1000))
+}
+
+const getCacheControl = (path: string): string => {
+  if (path === 'v2/shop') {
+    // Short stale window so an old shop is not served long after reset.
+    return `public, max-age=0, s-maxage=${secondsUntilShopReset()}, stale-while-revalidate=60`
+  }
+  const seconds = CDN_CACHE_SECONDS[path] ?? 0
+  if (!seconds) return 'no-store'
+  return `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=${seconds}`
+}
+
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse
@@ -90,6 +119,12 @@ export default async function handler(
     }
 
     const data = await response.json()
+
+    // Only cache successful responses; errors (e.g. player not found) must not stick.
+    res.setHeader(
+      'Cache-Control',
+      response.ok ? getCacheControl(pathParam) : 'no-store'
+    )
 
     return res.status(response.status).json(data)
   } catch (error) {

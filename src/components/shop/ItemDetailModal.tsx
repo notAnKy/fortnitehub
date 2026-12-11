@@ -1,24 +1,15 @@
 import type { ShopItem } from '../../types/fortnite'
 import { useEffect } from 'react'
+import { getRarityStyle } from '../../lib/rarity'
 
 interface Props {
   item: ShopItem
   onClose: () => void
 }
 
-const rarityColors: Record<string, string> = {
-  common: 'from-gray-500 to-gray-700',
-  uncommon: 'from-green-600 to-green-800',
-  rare: 'from-blue-500 to-blue-800',
-  epic: 'from-purple-500 to-purple-900',
-  legendary: 'from-yellow-500 to-orange-700',
-  mythic: 'from-yellow-300 to-yellow-600',
-  exotic: 'from-teal-400 to-cyan-700',
-}
-
 const ItemDetailModal = ({ item, onClose }: Props) => {
   const rarity = item.rarity?.value ?? 'common'
-  const gradient = rarityColors[rarity] ?? rarityColors.common
+  const { gradient } = getRarityStyle(rarity)
   const hasLego = !!(item.images?.lego?.large || item.images?.lego?.small)
   const hasBean = !!(item.images?.bean?.large || item.images?.bean?.small)
   const featuredImg = item.images?.featured ?? item.images?.icon ?? item.images?.smallIcon

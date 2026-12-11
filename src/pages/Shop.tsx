@@ -29,7 +29,7 @@ const getSectionPriority = (entries: ShopEntry[]): number => {
   const isBottomSection = types.every(t => BOTTOM_TYPES.includes(t))
   if (isBottomSection) return 1000
   const mostRecent = entries.reduce((best, e) => {
-    const d = new Date((e as any).inDate ?? 0).getTime()
+    const d = new Date(e.inDate ?? 0).getTime()
     return d > best ? d : best
   }, 0)
   const daysSinceAdded = (Date.now() - mostRecent) / 86400000

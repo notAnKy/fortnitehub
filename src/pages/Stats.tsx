@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { getPlayerStats } from '../api/fortniteApi'
-import type { PlayerStats, ModeStats, InputStats } from '../api/fortniteApi'
+import type { PlayerStats, ModeStats, InputStats } from '../types/fortnite'
 
 const fmt = (n?: number, decimals = 0) => {
   if (n == null || n === 0) return '—'

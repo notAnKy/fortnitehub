@@ -1,32 +1,11 @@
 import { useState, useEffect } from 'react'
 import type { ShopEntry, ShopItem } from '../../types/fortnite'
 import ItemDetailModal from './ItemDetailModal'
+import { getRarityStyle } from '../../lib/rarity'
 
 interface Props {
   entry: ShopEntry
   onClose: () => void
-}
-
-const rarityColors: Record<string, string> = {
-  common: 'from-gray-500 to-gray-700',
-  uncommon: 'from-green-600 to-green-800',
-  rare: 'from-blue-500 to-blue-800',
-  epic: 'from-purple-500 to-purple-900',
-  legendary: 'from-yellow-500 to-orange-700',
-  mythic: 'from-yellow-300 to-yellow-600',
-  exotic: 'from-teal-400 to-cyan-700',
-  transcendent: 'from-red-500 to-pink-900',
-}
-
-const rarityBorder: Record<string, string> = {
-  common: 'border-gray-500/50',
-  uncommon: 'border-green-500/50',
-  rare: 'border-blue-500/50',
-  epic: 'border-purple-500/50',
-  legendary: 'border-yellow-500/50',
-  mythic: 'border-yellow-300/50',
-  exotic: 'border-cyan-400/50',
-  transcendent: 'border-pink-500/50',
 }
 
 const BundleModal = ({ entry, onClose }: Props) => {
@@ -104,8 +83,7 @@ const BundleModal = ({ entry, onClose }: Props) => {
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {allBrItems.map((item, i) => {
               const itemRarity = item?.rarity?.value ?? 'common'
-              const itemGradient = rarityColors[itemRarity] ?? rarityColors.common
-              const itemBorder = rarityBorder[itemRarity] ?? 'border-white/20'
+              const { gradient: itemGradient, borderSoft: itemBorder } = getRarityStyle(itemRarity)
               const itemImg = item?.images?.featured ?? item?.images?.icon ?? item?.images?.smallIcon
 
               return (
