@@ -147,40 +147,49 @@ const Cosmetics = () => {
   const items = allItems ?? newItems
   const libraryLoading = allItems === null && !allError
 
-  // Category bar, with counts over the whole library.
-  const categoryCounts = useMemo(() => {
-    const map = countBy(items, c => c.category, c => c.category)
-    return CATEGORIES.filter(c => map.has(c.key)).map(c => ({ ...c, count: map.get(c.key)!.count }))
-  }, [items])
-
-  const inCategory = useMemo(
-    () => (category === 'all' ? items : items.filter(c => c.category === category)),
-    [items, category],
-  )
-
-  const searched = useMemo(() => {
+  // Order of narrowing: search → filter window (rarity, chapter) → category.
+  // The category bar counts what is left after the first two, so typing
+  // "peely" shows how many Peely outfits, emotes… there are.
+  const searchedAll = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase()
-    return q ? inCategory.filter(c => c.searchText.includes(q)) : inCategory
-  }, [inCategory, deferredSearch])
+    return q ? items.filter(c => c.searchText.includes(q)) : items
+  }, [items, deferredSearch])
 
-  // Options for the filter window, based on what is currently searched.
+  const narrowed = useMemo(() => {
+    let r = searchedAll
+    if (rarities.size) r = r.filter(c => c.rarity && rarities.has(c.rarity.value))
+    if (chapter) r = r.filter(c => c.chapter === chapter)
+    return r
+  }, [searchedAll, rarities, chapter])
+
+  // Category bar: categories with no matches are hidden (except the selected one).
+  const categoryCounts = useMemo(() => {
+    const map = countBy(narrowed, c => c.category, c => c.category)
+    return CATEGORIES
+      .filter(c => map.has(c.key) || c.key === category)
+      .map(c => ({ ...c, count: map.get(c.key)?.count ?? 0 }))
+  }, [narrowed, category])
+
+  // Options for the filter window: what the search matches in this category.
+  const searchedInCategory = useMemo(
+    () => (category === 'all' ? searchedAll : searchedAll.filter(c => c.category === category)),
+    [searchedAll, category],
+  )
   const rarityOptions = useMemo(
-    () => [...countBy(searched, c => c.rarity?.value, c => c.rarity?.displayValue ?? '').values()]
+    () => [...countBy(searchedInCategory, c => c.rarity?.value, c => c.rarity?.displayValue ?? '').values()]
       .sort((a, b) => b.count - a.count),
-    [searched],
+    [searchedInCategory],
   )
   const chapterOptions = useMemo(
-    () => [...new Set(searched.map(c => c.chapter).filter((c): c is string => !!c))]
+    () => [...new Set(searchedInCategory.map(c => c.chapter).filter((c): c is string => !!c))]
       .sort((a, b) => Number(a) - Number(b)),
-    [searched],
+    [searchedInCategory],
   )
 
   const filtered = useMemo(() => {
-    let r = searched
-    if (rarities.size) r = r.filter(c => c.rarity && rarities.has(c.rarity.value))
-    if (chapter) r = r.filter(c => c.chapter === chapter)
+    const r = category === 'all' ? narrowed : narrowed.filter(c => c.category === category)
     return sortCosmetics(r, sort)
-  }, [searched, rarities, chapter, sort])
+  }, [narrowed, category, sort])
 
   const visible = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page])
   const hasMore = visible.length < filtered.length
@@ -198,7 +207,8 @@ const Cosmetics = () => {
   }, [hasMore, visible.length])
 
   // Any change to what is shown starts again from the first page.
-  const changeCategory = (c: string) => { setCategory(c); setRarities(new Set()); setChapter(null); setPage(1) }
+  // Search and filters stay when switching category, so the counts stay meaningful.
+  const changeCategory = (c: string) => { setCategory(c); setPage(1) }
   const changeSearch = (q: string) => { setSearch(q); setPage(1) }
   const toggleRarity = (key: string) => {
     setRarities(prev => {
@@ -266,7 +276,7 @@ const Cosmetics = () => {
         {/* Category bar: scrolls sideways when it does not fit */}
         <div className={`${CONTAINER} pb-2.5`}>
           <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            <Chip label="All" count={items.length} active={category === 'all'} onClick={() => changeCategory('all')} />
+            <Chip label="All" count={narrowed.length} active={category === 'all'} onClick={() => changeCategory('all')} />
             {categoryCounts.map(c => (
               <Chip key={c.key} label={c.label} count={c.count} active={category === c.key} onClick={() => changeCategory(c.key)} />
             ))}
