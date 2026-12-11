@@ -57,7 +57,7 @@ const ShopItemCard = ({ entry, now }: Props) => {
         onClick={open}
         disabled={!clickable}
         className={`group relative overflow-hidden rounded-xl text-left outline-none ring-[#00d4ff] focus-visible:ring-2 disabled:cursor-default ${
-          isWide ? 'col-span-2 aspect-3/2' : 'aspect-3/4'
+          isWide ? 'col-span-2 aspect-8/5' : 'aspect-4/5'
         }`}
         style={{ background: getTileBackground(entry) }}
       >
@@ -77,16 +77,16 @@ const ShopItemCard = ({ entry, now }: Props) => {
 
         {label && (
           <span
-            className={`absolute top-2.5 left-2.5 max-w-[85%] truncate rounded-md px-2 py-0.5 font-display text-sm font-bold uppercase tracking-wide ${label.className}`}
+            className={`absolute top-2 left-2 max-w-[85%] truncate rounded px-1.5 py-0.5 font-display text-xs font-bold uppercase tracking-wide ${label.className}`}
           >
             {label.text}
           </span>
         )}
 
-        <div className="absolute inset-x-0 bottom-0 p-3">
+        <div className="absolute inset-x-0 bottom-0 p-2.5">
           <p
             className={`font-display font-extrabold uppercase leading-[0.95] text-white line-clamp-2 ${
-              isWide ? 'text-2xl md:text-3xl' : 'text-xl'
+              isWide ? 'text-2xl' : 'text-lg'
             }`}
           >
             {name}
@@ -94,8 +94,8 @@ const ShopItemCard = ({ entry, now }: Props) => {
 
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <img src={VBUCK_ICON} alt="V-Bucks" className="w-4 h-4 shrink-0" />
-              <span className="font-display text-lg font-bold text-white leading-none">
+              <img src={VBUCK_ICON} alt="V-Bucks" className="w-3.5 h-3.5 shrink-0" />
+              <span className="font-display text-base font-bold text-white leading-none">
                 {entry.finalPrice.toLocaleString()}
               </span>
               {discounted && (
@@ -117,7 +117,7 @@ const ShopItemCard = ({ entry, now }: Props) => {
         <BundleModal entry={entry} onClose={() => setShowBundle(false)} />
       )}
       {selectedItem && (
-        <ItemDetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />
+        <ItemDetailModal item={selectedItem} entry={entry} onClose={() => setSelectedItem(null)} />
       )}
     </>
   )

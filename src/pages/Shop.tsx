@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useItemShop } from '../hooks/useItemShop'
 import ShopItemCard from '../components/shop/ShopItem'
 import type { ShopEntry } from '../types/fortnite'
@@ -18,8 +18,6 @@ const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: 'price-desc', label: 'Price: high to low' },
   { value: 'price-asc',  label: 'Price: low to high' },
 ]
-
-const VBUCK_ICON = 'https://fortnite-api.com/images/vbuck.png'
 
 const GRID =
   'grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 md:gap-3'
@@ -185,25 +183,23 @@ const FilterModal = ({
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
+// Same width and side padding for the controls bar and the item grid.
+const CONTAINER = 'max-w-370 mx-auto px-4 sm:px-8 lg:px-14'
+
 const Shop = () => {
   const { entries, loading, error } = useItemShop()
   const [tab, setTab] = useState<Tab>('all')
   const [types, setTypes] = useState<Set<string>>(() => new Set())
   const [sortBy, setSortBy] = useState<SortBy>('shop')
   const [filterOpen, setFilterOpen] = useState(false)
-  const [sectionsOpen, setSectionsOpen] = useState(false)
-  const [activeSection, setActiveSection] = useState('')
   // Fixed at page load: enough precision for "leaving soon" and "16d 6h left".
   const [now] = useState(() => Date.now())
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({})
-  const sectionsMenuRef = useRef<HTMLDivElement>(null)
 
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   })
 
   const visible = useMemo(() => getVisibleEntries(entries), [entries])
-  const totalVbucks = useMemo(() => visible.reduce((sum, e) => sum + e.finalPrice, 0), [visible])
 
   const tabEntries = useMemo(() => ({
     all: visible,
@@ -247,39 +243,8 @@ const Shop = () => {
     })
 
   const clearFilters = () => { setTypes(new Set()); setSortBy('shop') }
-
   const changeTab = (t: Tab) => { setTab(t); setTypes(new Set()) }
-
-  // Highlight the section currently on screen in the Sections menu.
-  useEffect(() => {
-    const obs = new IntersectionObserver(
-      items => items.forEach(i => {
-        if (i.isIntersecting) setActiveSection(i.target.getAttribute('data-section') ?? '')
-      }),
-      { rootMargin: '-140px 0px -60% 0px' },
-    )
-    Object.values(sectionRefs.current).forEach(el => el && obs.observe(el))
-    return () => obs.disconnect()
-  }, [sections, sortBy])
-
-  // Close the Sections menu on outside click.
-  useEffect(() => {
-    if (!sectionsOpen) return
-    const fn = (e: MouseEvent) => {
-      if (!sectionsMenuRef.current?.contains(e.target as Node)) setSectionsOpen(false)
-    }
-    document.addEventListener('mousedown', fn)
-    return () => document.removeEventListener('mousedown', fn)
-  }, [sectionsOpen])
-
-  const closeSections = useCallback(() => setSectionsOpen(false), [])
-  useEscape(sectionsOpen, closeSections)
   const closeFilter = useCallback(() => setFilterOpen(false), [])
-
-  const jumpTo = (id: string) => {
-    sectionRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setSectionsOpen(false)
-  }
 
   const activeFilterCount = types.size + (sortBy !== 'shop' ? 1 : 0)
   const showSections = sortBy === 'shop'
@@ -293,63 +258,25 @@ const Shop = () => {
   return (
     <div className="min-h-screen bg-[#0e0f13] text-white">
 
-      {/* ── Header ── */}
-      <header className="px-4 pt-10 pb-6 md:pt-14 md:pb-8 text-center">
-        <h1 className="font-display text-5xl md:text-7xl font-extrabold uppercase tracking-tight leading-none">
+      {/* ── Header (compact) ── */}
+      <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
+        <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
           Item Shop
         </h1>
-        <p className="mt-2 font-display text-lg md:text-xl font-bold uppercase tracking-wide text-[#00d4ff]">
+        <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
           {today}
         </p>
-        {!loading && !error && (
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-display text-lg md:text-xl font-bold uppercase text-white/50">
-            <span className="flex items-center gap-1.5">
-              Total
-              <img src={VBUCK_ICON} alt="V-Bucks" className="w-4.5 h-4.5" />
-              <span className="text-white tabular-nums">{totalVbucks.toLocaleString()}</span>
-            </span>
-            <span className="hidden sm:block w-px h-5 bg-white/15" />
-            <span>Resets in <ResetCountdown /></span>
-          </div>
-        )}
       </header>
 
       {/* ── Controls (sticky under the navbar) ── */}
       {!loading && !error && (
         <div className="sticky top-14 z-50 bg-[#0e0f13]/95 backdrop-blur border-y border-white/6">
-          <div className="max-w-350 mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className={`${CONTAINER} py-2.5 flex flex-wrap items-center justify-between gap-2`}>
 
-            {/* Sections menu */}
-            <div className="relative" ref={sectionsMenuRef}>
-              <button
-                onClick={() => setSectionsOpen(v => !v)}
-                disabled={!showSections}
-                aria-expanded={sectionsOpen}
-                className={`rounded-lg px-3.5 py-2 font-display text-base font-bold uppercase tracking-wide transition-colors disabled:opacity-35 ${
-                  sectionsOpen ? 'bg-white text-black' : 'bg-white/6 text-white/80 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                Sections
-              </button>
-              {sectionsOpen && (
-                <div className="absolute left-0 top-full mt-2 w-72 max-h-[60vh] overflow-y-auto rounded-xl border border-white/10 bg-[#17181d] p-1.5 shadow-2xl shadow-black/60">
-                  {sections.map(s => (
-                    <button
-                      key={s.id}
-                      onClick={() => jumpTo(s.id)}
-                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-display text-base font-bold uppercase tracking-wide transition-colors ${
-                        activeSection === s.id ? 'bg-white text-black' : 'text-white/75 hover:bg-white/6 hover:text-white'
-                      }`}
-                    >
-                      <span className="truncate">{s.name}</span>
-                      <span className={`ml-3 text-xs tabular-nums ${activeSection === s.id ? 'text-black/50' : 'text-white/35'}`}>
-                        {s.entries.length}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {/* Reset timer */}
+            <p className="font-display text-base md:text-lg font-bold uppercase tracking-wide text-white/50 whitespace-nowrap">
+              Resets in <ResetCountdown />
+            </p>
 
             {/* Tabs */}
             <div className="order-last sm:order-0 w-full sm:w-auto flex justify-center gap-1.5 overflow-x-auto">
@@ -389,7 +316,7 @@ const Shop = () => {
       )}
 
       {/* ── Content ── */}
-      <main className="max-w-350 mx-auto px-4 py-8">
+      <main className={`${CONTAINER} py-8`}>
         {loading && (
           <div className="flex flex-col items-center justify-center h-80 gap-4">
             <div className="w-10 h-10 rounded-full border-[3px] border-white/10 border-t-white animate-spin" />
@@ -418,17 +345,12 @@ const Shop = () => {
 
         {/* Sections in shop order */}
         {!loading && !error && showSections && sections.map(section => (
-          <section
-            key={section.id}
-            data-section={section.id}
-            ref={el => { sectionRefs.current[section.id] = el }}
-            className="mb-12 scroll-mt-44 sm:scroll-mt-36"
-          >
-            <div className="mb-4 flex items-baseline gap-3">
-              <h2 className="font-display text-3xl md:text-4xl font-extrabold uppercase tracking-tight leading-none">
+          <section key={section.id} className="mb-10">
+            <div className="mb-3.5 flex items-baseline gap-3">
+              <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-tight leading-none">
                 {section.name}
               </h2>
-              <span className="font-display text-lg font-bold text-white/35 tabular-nums">{section.entries.length}</span>
+              <span className="font-display text-base font-bold text-white/35 tabular-nums">{section.entries.length}</span>
             </div>
             <div className={GRID}>
               {section.entries.map((entry: ShopEntry, i) => (
@@ -441,11 +363,11 @@ const Shop = () => {
         {/* Flat list when sorted by price */}
         {!loading && !error && !showSections && sortedFlat.length > 0 && (
           <section>
-            <div className="mb-4 flex items-baseline gap-3">
-              <h2 className="font-display text-3xl md:text-4xl font-extrabold uppercase tracking-tight leading-none">
+            <div className="mb-3.5 flex items-baseline gap-3">
+              <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-tight leading-none">
                 {SORT_OPTIONS.find(o => o.value === sortBy)?.label}
               </h2>
-              <span className="font-display text-lg font-bold text-white/35 tabular-nums">{sortedFlat.length}</span>
+              <span className="font-display text-base font-bold text-white/35 tabular-nums">{sortedFlat.length}</span>
             </div>
             <div className={GRID}>
               {sortedFlat.map((entry, i) => (

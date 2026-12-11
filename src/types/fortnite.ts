@@ -67,6 +67,7 @@ export interface ShopItem {
   series?: { value: string; image: string; colors: string[] }
   set?: { value: string; text: string }
   introduction?: { chapter: string; season: string; text: string }
+  added?: string
 }
 
 export interface CarItem {
