@@ -70,6 +70,28 @@ export const getAllCosmetics = async () => {
   return data.data as AllCosmetics
 }
 
+export type StatsErrorCode = 'not-found' | 'no-matches' | 'private' | 'failed'
+
+// Error thrown by getPlayerStats, with a code the page can turn into a clear message.
+export class StatsError extends Error {
+  code: StatsErrorCode
+  constructor(code: StatsErrorCode, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+const classifyStatsError = (message: string): StatsErrorCode => {
+  const m = message.toLowerCase()
+  if (m.includes('does not exist')) return 'not-found'
+  if (m.includes('didnt play') || m.includes("didn't play")) return 'no-matches'
+  if (m.includes('public') || m.includes('private')) return 'private'
+  return 'failed'
+}
+
+// Looks the player up on Epic, PlayStation and Xbox at once and returns the first hit.
+// When none match, the most useful reason wins: an account that exists but has no
+// matches (or hides its stats) beats "does not exist" on the other platforms.
 export const getPlayerStats = async (
   name: string,
   timeWindow: 'season' | 'lifetime' = 'lifetime'
@@ -78,37 +100,24 @@ export const getPlayerStats = async (
 
   const results = await Promise.allSettled(
     platforms.map(async accountType => {
-      const data = await fetchFN('v2/stats/br/v2', {
-        name,
-        accountType,
-        timeWindow,
-      })
-
-      if (data.status !== 200) {
-        throw new Error('Player not found')
-      }
-
-      return {
-        data: data.data as PlayerStats,
-        platform: accountType,
-      }
+      const data = await fetchFN('v2/stats/br/v2', { name, accountType, timeWindow })
+      if (data.status !== 200) throw new Error(data.error ?? 'Player not found')
+      return { data: data.data as PlayerStats, platform: accountType }
     })
   )
 
-  const found = results.find(
-    result => result.status === 'fulfilled'
-  ) as
-    | PromiseFulfilledResult<{
-        data: PlayerStats
-        platform: string
-      }>
-    | undefined
-
-  if (!found) {
-    throw new Error('Player not found on any platform')
+  for (const r of results) {
+    if (r.status === 'fulfilled') return r.value
   }
 
-  return found.value
+  const codes = results.map(r =>
+    r.status === 'rejected'
+      ? classifyStatsError(r.reason instanceof Error ? r.reason.message : String(r.reason))
+      : 'failed'
+  )
+  const priority: StatsErrorCode[] = ['no-matches', 'private', 'not-found', 'failed']
+  const code = priority.find(c => codes.includes(c)) ?? 'failed'
+  throw new StatsError(code, `Stats lookup failed: ${code}`)
 }
 
 export const getNews = async () => {

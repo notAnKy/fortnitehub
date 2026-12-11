@@ -213,6 +213,8 @@ export interface NewCosmetics {
 
 export interface ModeStats {
   score?: number
+  scorePerMin?: number
+  lastModified?: string
   scorePerMatch?: number
   wins?: number
   kills?: number
