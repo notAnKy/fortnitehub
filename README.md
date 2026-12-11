@@ -181,7 +181,7 @@ src/
 |---|---|
 | `GET /v2/shop` | Live item shop |
 | `GET /v1/map` | Battle Royale map & POIs |
-| `GET /v2/cosmetics/br` | All BR cosmetics |
+| `GET /v2/cosmetics` | All cosmetics (BR, Jam Tracks, instruments, cars, LEGO kits) |
 | `GET /v2/cosmetics/new` | Newly added cosmetics |
 | `GET /v2/stats/br/v2` | Player stats |
 | `GET /v2/news` | Game news |

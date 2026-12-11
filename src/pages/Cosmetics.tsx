@@ -1,465 +1,336 @@
-import { useEffect, useState, useMemo, useRef, useCallback } from 'react'
-import { getAllBRCosmetics, getNewCosmetics } from '../api/fortniteApi'
-import type { BRCosmetic } from '../types/fortnite'
-import { getRarityStyle } from '../lib/rarity'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { getAllCosmetics, getNewCosmetics } from '../api/fortniteApi'
+import CosmeticCard from '../components/cosmetics/CosmeticCard'
+import CosmeticDetailModal from '../components/cosmetics/CosmeticDetailModal'
+import { FilterCheckbox, FilterDialog, FilterHeading, FilterOption } from '../components/ui/FilterDialog'
+import {
+  CATEGORIES,
+  SORT_OPTIONS,
+  normalizeCosmetics,
+  sortCosmetics,
+} from '../lib/cosmetics'
+import type { Cosmetic, CosmeticSort } from '../lib/cosmetics'
 
-const TYPE_FILTERS = [
-  { label: 'All',             value: 'all'          },
-  { label: 'Outfits',         value: 'outfit'        },
-  { label: 'Back Blings',     value: 'backpack'      },
-  { label: 'Pickaxes',        value: 'pickaxe'       },
-  { label: 'Gliders',         value: 'glider'        },
-  { label: 'Emotes',          value: 'emote'         },
-  { label: 'Wraps',           value: 'wrap'          },
-  { label: 'Sprays',          value: 'spray'         },
-  { label: 'Music',           value: 'musicpack'     },
-  { label: 'Loading Screens', value: 'loadingscreen' },
-  { label: 'Contrails',       value: 'contrail'      },
-  { label: 'Toys',            value: 'toy'           },
-]
+const PAGE_SIZE = 84 // divisible by 2, 3, 4, 6 and 7 so rows stay full
 
-const PAGE_SIZE = 60
+const CONTAINER = 'max-w-370 mx-auto px-4 sm:px-8 lg:px-14'
+const GRID = 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 md:gap-2.5'
 
-// ── Modal ──────────────────────────────────────────────────────────────────────
-const CosmeticModal = ({ item, onClose }: { item: BRCosmetic; onClose: () => void }) => {
-  const rarity   = item.rarity?.value ?? 'common'
-  const { gradient } = getRarityStyle(rarity)
-  const image    = item.images?.featured ?? item.images?.icon ?? item.images?.smallIcon
-  const hasLego  = !!(item.images?.lego?.large || item.images?.lego?.small)
-  const hasBean  = !!(item.images?.bean?.large || item.images?.bean?.small)
+interface Counted { key: string; label: string; count: number }
 
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', fn)
-    return () => window.removeEventListener('keydown', fn)
-  }, [onClose])
+const countBy = (items: Cosmetic[], keyOf: (c: Cosmetic) => string | undefined, labelOf: (c: Cosmetic) => string) => {
+  const map = new Map<string, Counted>()
+  for (const c of items) {
+    const key = keyOf(c)
+    if (!key) continue
+    const row = map.get(key) ?? { key, label: labelOf(c), count: 0 }
+    row.count++
+    map.set(key, row)
+  }
+  return map
+}
 
-  return (
-    <div
-      className="fixed inset-0 z-200 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-      onClick={onClose}
-    >
-      <div
-        className="relative bg-[#0d1117] rounded-2xl overflow-hidden max-w-md w-full max-h-[90vh] overflow-y-auto border border-white/10 shadow-2xl"
-        onClick={e => e.stopPropagation()}
-      >
-        <button
-          onClick={onClose}
-          className="absolute top-3 right-3 z-10 bg-black/60 text-white w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/80 text-lg font-bold"
-        >×</button>
+// ── Filter window ────────────────────────────────────────────────────────────
 
-        <div className={`relative bg-linear-to-b ${gradient} aspect-square`}>
-          {image && (
-            <img
-              src={image}
-              alt={item.name}
-              className="w-full h-full object-cover"
-              loading="lazy"
-              decoding="async"
+interface FilterModalProps {
+  rarities: Counted[]
+  selectedRarities: Set<string>
+  onToggleRarity: (key: string) => void
+  chapters: string[]
+  chapter: string | null
+  onChapter: (c: string | null) => void
+  sort: CosmeticSort
+  onSort: (s: CosmeticSort) => void
+  resultCount: number
+  onClear: () => void
+  onClose: () => void
+}
+
+const FilterModal = ({
+  rarities, selectedRarities, onToggleRarity, chapters, chapter, onChapter,
+  sort, onSort, resultCount, onClear, onClose,
+}: FilterModalProps) => (
+  <FilterDialog
+    title="Filter Cosmetics"
+    resultCount={resultCount}
+    canClear={selectedRarities.size > 0 || chapter !== null || sort !== 'newest'}
+    onClear={onClear}
+    onClose={onClose}
+  >
+    {rarities.length > 0 && (
+      <>
+        <FilterHeading first>Rarity</FilterHeading>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
+          {rarities.map(r => (
+            <FilterCheckbox
+              key={r.key}
+              label={r.label}
+              count={r.count}
+              checked={selectedRarities.has(r.key)}
+              onChange={() => onToggleRarity(r.key)}
             />
-          )}
-          <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur px-3 py-1 rounded-full">
-            <span className="text-white text-xs font-bold capitalize">{item.rarity?.displayValue}</span>
-          </div>
+          ))}
         </div>
+      </>
+    )}
 
-        <div className="p-4">
-          <h2 className="text-white font-black text-xl uppercase">{item.name}</h2>
-          <p className="text-gray-400 text-sm capitalize mb-1">{item.type?.displayValue}</p>
-          {item.description && (
-            <p className="text-gray-300 text-sm mt-2 leading-relaxed">{item.description}</p>
-          )}
-
-          <div className="mt-3 space-y-1">
-            {item.set && (
-              <div className="flex items-center gap-2">
-                <span className="text-gray-500 text-xs w-24">Set</span>
-                <span className="text-white text-xs font-bold">{item.set.value}</span>
-              </div>
-            )}
-            {item.introduction && (
-              <div className="flex items-center gap-2">
-                <span className="text-gray-500 text-xs w-24">Introduced</span>
-                <span className="text-white text-xs font-bold">{item.introduction.text}</span>
-              </div>
-            )}
-            {item.series && (
-              <div className="flex items-center gap-2">
-                <span className="text-gray-500 text-xs w-24">Series</span>
-                <span className="text-white text-xs font-bold">{item.series.value}</span>
-              </div>
-            )}
-            {item.added && (
-              <div className="flex items-center gap-2">
-                <span className="text-gray-500 text-xs w-24">Added</span>
-                <span className="text-white text-xs font-bold">
-                  {new Date(item.added).toLocaleDateString('en-US', {
-                    year: 'numeric', month: 'short', day: 'numeric'
-                  })}
-                </span>
-              </div>
-            )}
-            {item.shopHistory && item.shopHistory.length > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-gray-500 text-xs w-24">Shop appearances</span>
-                <span className="text-white text-xs font-bold">{item.shopHistory.length}×</span>
-              </div>
-            )}
-          </div>
-
-          {(hasLego || hasBean) && (
-            <div className="mt-4">
-              <p className="text-gray-500 text-xs uppercase tracking-widest mb-2">Alternate Versions</p>
-              <div className="flex gap-3">
-                {hasLego && (
-                  <div className="flex flex-col items-center gap-1">
-                    <div className="w-20 h-20 rounded-xl overflow-hidden bg-yellow-900/30 border border-yellow-500/30">
-                      <img
-                        src={item.images.lego!.large ?? item.images.lego!.small}
-                        alt="LEGO"
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
-                    <span className="text-yellow-400 text-xs font-bold">LEGO</span>
-                  </div>
-                )}
-                {hasBean && (
-                  <div className="flex flex-col items-center gap-1">
-                    <div className="w-20 h-20 rounded-xl overflow-hidden bg-pink-900/30 border border-pink-500/30">
-                      <img
-                        src={item.images.bean!.large ?? item.images.bean!.small}
-                        alt="Bean"
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
-                    <span className="text-pink-400 text-xs font-bold">FALL GUYS</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+    {chapters.length > 0 && (
+      <>
+        <FilterHeading first={rarities.length === 0}>Introduced in</FilterHeading>
+        <div className="flex flex-wrap gap-2">
+          <FilterOption label="Any chapter" active={chapter === null} onClick={() => onChapter(null)} />
+          {chapters.map(c => (
+            <FilterOption key={c} label={`Chapter ${c}`} active={chapter === c} onClick={() => onChapter(c)} />
+          ))}
         </div>
-      </div>
+      </>
+    )}
+
+    <FilterHeading>Sort by</FilterHeading>
+    <div className="flex flex-wrap gap-2">
+      {SORT_OPTIONS.map(o => (
+        <FilterOption key={o.value} label={o.label} active={sort === o.value} onClick={() => onSort(o.value)} />
+      ))}
     </div>
-  )
-}
+  </FilterDialog>
+)
 
-// ── Card ───────────────────────────────────────────────────────────────────────
-const CosmeticCard = ({ item, onClick }: { item: BRCosmetic; onClick: () => void }) => {
-  const rarity   = item.rarity?.value ?? 'common'
-  const { gradient, borderFaint: border } = getRarityStyle(rarity)
-  const image    = item.images?.icon ?? item.images?.smallIcon
+// ── Category chip ────────────────────────────────────────────────────────────
 
-  return (
-    <div
-      onClick={onClick}
-      className={`group relative rounded-xl overflow-hidden border ${border} cursor-pointer transform transition-all duration-200 hover:scale-105 hover:shadow-xl hover:z-10`}
-    >
-      <div className={`absolute inset-0 bg-linear-to-b ${gradient} opacity-80`} />
-      <div className="relative aspect-square">
-        {image
-          ? <img src={image} alt={item.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
-          : <div className="w-full h-full flex items-center justify-center text-white/40 text-xs font-bold uppercase tracking-widest">No image</div>
-        }
-      </div>
-      <div className="relative bg-black/70 backdrop-blur-sm px-2 py-1.5">
-        <p className="text-white font-bold text-xs truncate uppercase leading-tight">{item.name}</p>
-        <p className="text-gray-400 text-xs capitalize">{item.type?.displayValue}</p>
-      </div>
-    </div>
-  )
-}
+const Chip = ({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) => (
+  <button
+    onClick={onClick}
+    className={`shrink-0 flex items-center rounded-lg px-3 py-1.5 text-sm font-bold transition-colors ${
+      active ? 'bg-white text-black' : 'bg-white/6 text-white/75 hover:bg-white/10 hover:text-white'
+    }`}
+  >
+    {label}
+    <span className={`ml-1.5 text-xs tabular-nums ${active ? 'text-black/50' : 'text-white/35'}`}>
+      {count.toLocaleString()}
+    </span>
+  </button>
+)
 
-// ── Main ───────────────────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────
+
 const Cosmetics = () => {
-  // Phase 1 — new cosmetics (loads instantly)
-  const [newItems,     setNewItems]     = useState<BRCosmetic[]>([])
-  const [newLoading,   setNewLoading]   = useState(true)
-  const [newError,     setNewError]     = useState<string | null>(null)
+  // Phase 1: the latest additions (small, fast). Phase 2: the full library.
+  const [newItems, setNewItems] = useState<Cosmetic[]>([])
+  const [allItems, setAllItems] = useState<Cosmetic[] | null>(null)
+  const [newLoading, setNewLoading] = useState(true)
+  const [allError, setAllError] = useState<string | null>(null)
 
-  // Phase 2 — full library (loads in background)
-  const [allItems,     setAllItems]     = useState<BRCosmetic[]>([])
-  const [allLoading,   setAllLoading]   = useState(true)
-  const [allError,     setAllError]     = useState<string | null>(null)
-
-  const [activeType,   setActiveType]   = useState('all')
-  const [search,       setSearch]       = useState('')
-  const [page,         setPage]         = useState(1)
-  const [selected,     setSelected]     = useState<BRCosmetic | null>(null)
+  const [category, setCategory] = useState<string>('all')
+  const [search, setSearch] = useState('')
+  const [rarities, setRarities] = useState<Set<string>>(() => new Set())
+  const [chapter, setChapter] = useState<string | null>(null)
+  const [sort, setSort] = useState<CosmeticSort>('newest')
+  const [page, setPage] = useState(1)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [selected, setSelected] = useState<Cosmetic | null>(null)
   const loaderRef = useRef<HTMLDivElement>(null)
 
-  // Phase 1 — fetch new cosmetics immediately
+  const deferredSearch = useDeferredValue(search)
+
   useEffect(() => {
     getNewCosmetics()
-      .then(newData => {
-        setNewItems(newData.items?.br ?? [])
-        setNewLoading(false)
-      })
-      .catch(() => {
-        setNewError('Failed to load new cosmetics')
-        setNewLoading(false)
-      })
+      .then(data => setNewItems(normalizeCosmetics(data.items ?? {})))
+      .catch(() => { /* the full library below still loads */ })
+      .finally(() => setNewLoading(false))
+
+    getAllCosmetics()
+      .then(data => setAllItems(normalizeCosmetics(data)))
+      .catch(() => setAllError('Failed to load the cosmetics library'))
   }, [])
 
-  // Phase 2 — fetch full library in background after new items load
-  useEffect(() => {
-    if (newLoading) return // wait for phase 1 first
-    getAllBRCosmetics()
-      .then(all => {
-        const sorted = [...all].sort((a, b) =>
-          new Date(b.added).getTime() - new Date(a.added).getTime()
-        )
-        setAllItems(sorted)
-        setAllLoading(false)
-      })
-      .catch(() => {
-        setAllError('Failed to load full library')
-        setAllLoading(false)
-      })
-  }, [newLoading])
+  const newIds = useMemo(() => new Set(newItems.map(c => c.id)), [newItems])
+  const items = allItems ?? newItems
+  const libraryLoading = allItems === null && !allError
 
-  // Reset page when filter/search changes
-  useEffect(() => { setPage(1) }, [activeType, search])
+  // Category bar, with counts over the whole library.
+  const categoryCounts = useMemo(() => {
+    const map = countBy(items, c => c.category, c => c.category)
+    return CATEGORIES.filter(c => map.has(c.key)).map(c => ({ ...c, count: map.get(c.key)!.count }))
+  }, [items])
+
+  const inCategory = useMemo(
+    () => (category === 'all' ? items : items.filter(c => c.category === category)),
+    [items, category],
+  )
+
+  const searched = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase()
+    return q ? inCategory.filter(c => c.searchText.includes(q)) : inCategory
+  }, [inCategory, deferredSearch])
+
+  // Options for the filter window, based on what is currently searched.
+  const rarityOptions = useMemo(
+    () => [...countBy(searched, c => c.rarity?.value, c => c.rarity?.displayValue ?? '').values()]
+      .sort((a, b) => b.count - a.count),
+    [searched],
+  )
+  const chapterOptions = useMemo(
+    () => [...new Set(searched.map(c => c.chapter).filter((c): c is string => !!c))]
+      .sort((a, b) => Number(a) - Number(b)),
+    [searched],
+  )
 
   const filtered = useMemo(() => {
-    let r = [...allItems]
-    if (activeType !== 'all') r = r.filter(i => i.type?.value === activeType)
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      r = r.filter(i =>
-        i.name?.toLowerCase().includes(q) ||
-        i.description?.toLowerCase().includes(q)
-      )
-    }
-    return r
-  }, [allItems, activeType, search])
+    let r = searched
+    if (rarities.size) r = r.filter(c => c.rarity && rarities.has(c.rarity.value))
+    if (chapter) r = r.filter(c => c.chapter === chapter)
+    return sortCosmetics(r, sort)
+  }, [searched, rarities, chapter, sort])
 
-  const paginated = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page])
+  const visible = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page])
+  const hasMore = visible.length < filtered.length
 
-  // Infinite scroll
-  const onIntersect = useCallback((entries: IntersectionObserverEntry[]) => {
-    if (entries[0].isIntersecting && paginated.length < filtered.length) {
-      setPage(p => p + 1)
-    }
-  }, [paginated.length, filtered.length])
-
+  // Infinite scroll: load the next page when the marker below the grid shows up.
   useEffect(() => {
     const el = loaderRef.current
-    if (!el) return
-    const obs = new IntersectionObserver(onIntersect, { threshold: 0.1 })
+    if (!el || !hasMore) return
+    const obs = new IntersectionObserver(
+      entries => { if (entries[0].isIntersecting) setPage(p => p + 1) },
+      { rootMargin: '600px 0px' },
+    )
     obs.observe(el)
     return () => obs.disconnect()
-  }, [onIntersect])
+  }, [hasMore, visible.length])
 
-  const isFilteringOrSearching = activeType !== 'all' || search.trim() !== ''
+  // Any change to what is shown starts again from the first page.
+  const changeCategory = (c: string) => { setCategory(c); setRarities(new Set()); setChapter(null); setPage(1) }
+  const changeSearch = (q: string) => { setSearch(q); setPage(1) }
+  const toggleRarity = (key: string) => {
+    setRarities(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+    setPage(1)
+  }
+  const changeChapter = (c: string | null) => { setChapter(c); setPage(1) }
+  const changeSort = (s: CosmeticSort) => { setSort(s); setPage(1) }
+  const clearFilters = () => { setRarities(new Set()); setChapter(null); setSort('newest'); setPage(1) }
+
+  const closeFilter = useCallback(() => setFilterOpen(false), [])
+  const closeDetail = useCallback(() => setSelected(null), [])
+  const select = useCallback((c: Cosmetic) => setSelected(c), [])
+
+  const activeFilterCount = rarities.size + (chapter ? 1 : 0) + (sort !== 'newest' ? 1 : 0)
 
   return (
-    <div
-      className="min-h-screen text-white"
-      style={{ background: 'linear-gradient(180deg,#0a0e1a 0%,#0d1117 100%)' }}
-    >
-      {/* HEADER */}
-      <div
-        className="sticky top-0 z-50 border-b border-white/5"
-        style={{ background: 'rgba(10,14,26,0.97)', backdropFilter: 'blur(20px)' }}
-      >
-        <div className="max-w-screen-2xl mx-auto px-4 lg:px-6 py-4">
-          <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
-            <div>
-              <h1 className="text-xl lg:text-2xl font-black uppercase tracking-widest">
-                Cosmetics <span className="text-[#00d4ff]">Browser</span>
-              </h1>
-              {/* Dynamic subtitle showing loading state */}
-              <div className="flex items-center gap-2 mt-0.5">
-                {allLoading ? (
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded-full border border-t-[#00d4ff] border-[#00d4ff]/20 animate-spin" />
-                    <p className="text-gray-500 text-xs">
-                      {isFilteringOrSearching
-                        ? 'Loading full library to filter...'
-                        : 'Loading full library in background...'}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-gray-500 text-xs">
-                    {isFilteringOrSearching
-                      ? `${filtered.length.toLocaleString()} results`
-                      : `${allItems.length.toLocaleString()} cosmetics`}
-                  </p>
-                )}
-              </div>
-            </div>
+    <div className="min-h-screen bg-[#0e0f13] text-white">
 
-            {/* Search */}
-            <div className="relative">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"
-                fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0" />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search cosmetics..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="bg-white/5 border border-white/10 text-white text-sm rounded-xl pl-9 pr-8 py-2 outline-none w-48 lg:w-56 focus:border-[#00d4ff]/50"
-                style={{ colorScheme: 'dark' }}
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
-                >×</button>
-              )}
-            </div>
+      {/* ── Header ── */}
+      <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
+        <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
+          Cosmetics
+        </h1>
+        <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
+          {libraryLoading
+            ? 'Loading the full library…'
+            : `Showing ${filtered.length.toLocaleString()} cosmetics`}
+        </p>
+      </header>
+
+      {/* ── Controls (sticky under the navbar) ── */}
+      <div className="sticky top-14 z-50 bg-[#0e0f13]/95 backdrop-blur border-y border-white/6">
+        <div className={`${CONTAINER} pt-2.5 pb-2 flex items-center gap-2`}>
+          <div className="relative flex-1 sm:flex-none sm:w-80">
+            <input
+              type="search"
+              value={search}
+              onChange={e => changeSearch(e.target.value)}
+              placeholder="Search by name, set or artist"
+              aria-label="Search cosmetics"
+              className="w-full rounded-lg bg-white/6 px-3.5 py-2 text-sm text-white placeholder-white/35 outline-none border border-transparent focus:border-white/25"
+            />
           </div>
+          <div className="flex-1 hidden sm:block" />
+          <button
+            onClick={() => setFilterOpen(true)}
+            className={`shrink-0 flex items-center rounded-lg px-3.5 py-2 font-display text-base font-bold uppercase tracking-wide transition-colors ${
+              activeFilterCount
+                ? 'bg-[#00d4ff] text-black'
+                : 'bg-white/6 text-white/80 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            Filter
+            {activeFilterCount > 0 && (
+              <span className="ml-1.5 rounded bg-black/20 px-1.5 text-xs tabular-nums">{activeFilterCount}</span>
+            )}
+          </button>
+        </div>
 
-          {/* Type filters */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
-            {TYPE_FILTERS.map(f => (
-              <button
-                key={f.value}
-                onClick={() => setActiveType(f.value)}
-                className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all border ${
-                  activeType === f.value
-                    ? 'bg-[#00d4ff] text-black border-[#00d4ff] shadow-lg shadow-cyan-500/20'
-                    : 'bg-white/5 text-gray-400 border-white/10 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {f.label}
-              </button>
+        {/* Category bar: scrolls sideways when it does not fit */}
+        <div className={`${CONTAINER} pb-2.5`}>
+          <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+            <Chip label="All" count={items.length} active={category === 'all'} onClick={() => changeCategory('all')} />
+            {categoryCounts.map(c => (
+              <Chip key={c.key} label={c.label} count={c.count} active={category === c.key} onClick={() => changeCategory(c.key)} />
             ))}
           </div>
         </div>
       </div>
 
-      <div className="max-w-screen-2xl mx-auto px-4 lg:px-6 py-8">
-
-        {/* Phase 1 loading — new cosmetics */}
-        {newLoading && (
-          <div className="flex flex-col items-center justify-center h-96 gap-5">
-            <div className="relative w-16 h-16">
-              <div className="absolute inset-0 rounded-full border-4 border-[#00d4ff]/20" />
-              <div className="absolute inset-0 rounded-full border-4 border-t-[#00d4ff] animate-spin" />
-            </div>
-            <p className="text-white font-bold text-sm uppercase tracking-widest">Loading Cosmetics</p>
-            <p className="text-gray-500 text-xs">Fetching latest items…</p>
+      {/* ── Content ── */}
+      <main className={`${CONTAINER} py-6`}>
+        {newLoading && items.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-80 gap-4">
+            <div className="w-10 h-10 rounded-full border-[3px] border-white/10 border-t-white animate-spin" />
+            <p className="font-display text-lg font-bold uppercase tracking-wide text-white/50">Loading cosmetics</p>
           </div>
         )}
 
-        {newError && (
-          <div className="flex items-center justify-center h-64">
-            <p className="text-red-400 font-bold">{newError}</p>
+        {allError && (
+          <p className="mb-5 rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {allError}. Showing the latest additions only. Try refreshing the page.
+          </p>
+        )}
+
+        {!newLoading && filtered.length === 0 && !libraryLoading && (
+          <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
+            <p className="font-display text-2xl font-extrabold uppercase">Nothing matches</p>
+            <button
+              onClick={() => { clearFilters(); changeSearch('') }}
+              className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-white/90"
+            >
+              Clear search and filters
+            </button>
           </div>
         )}
 
-        {!newLoading && !newError && (
-          <>
-            {/* ── NEWLY ADDED — shows immediately ── */}
-            {newItems.length > 0 && !isFilteringOrSearching && (
-              <div className="mb-12">
-                <div className="flex items-center gap-3 mb-5 pb-3 border-b border-green-500/20">
-                  <div className="w-1 h-8 rounded-full bg-green-500 shrink-0" />
-                  <h2 className="text-xl lg:text-2xl font-black uppercase tracking-wider text-green-400">
-                    Newly Added
-                  </h2>
-                  <span className="bg-green-500/15 text-green-400 text-xs font-bold px-2 py-0.5 rounded-full border border-green-500/30">
-                    {newItems.length} new
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 lg:gap-3">
-                  {newItems.map(item => (
-                    <CosmeticCard key={item.id} item={item} onClick={() => setSelected(item)} />
-                  ))}
-                </div>
-              </div>
-            )}
+        <div className={GRID}>
+          {visible.map(c => (
+            <CosmeticCard key={`${c.kind}-${c.id}`} item={c} isNew={newIds.has(c.id)} onSelect={select} />
+          ))}
+        </div>
 
-            {/* ── ALL COSMETICS — loads in background ── */}
-            <div>
-              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#00d4ff]/20">
-                <div className="w-1 h-8 rounded-full bg-[#00d4ff] shrink-0" />
-                <h2 className="text-xl lg:text-2xl font-black uppercase tracking-wider text-[#00d4ff]">
-                  {isFilteringOrSearching
-                    ? (activeType !== 'all'
-                        ? TYPE_FILTERS.find(f => f.value === activeType)?.label ?? activeType
-                        : `Results for "${search}"`)
-                    : 'All Cosmetics'}
-                </h2>
-                {!allLoading && (
-                  <span className="bg-white/5 text-gray-400 text-xs font-bold px-2 py-0.5 rounded-full border border-white/10">
-                    {filtered.length.toLocaleString()}
-                  </span>
-                )}
-              </div>
+        <div ref={loaderRef} className="h-16 flex items-center justify-center">
+          {(hasMore || libraryLoading) && visible.length > 0 && (
+            <div className="w-6 h-6 rounded-full border-2 border-white/10 border-t-white/70 animate-spin" />
+          )}
+        </div>
+      </main>
 
-              {/* Still loading the full library */}
-              {allLoading && (
-                <div className="flex flex-col items-center justify-center h-48 gap-4">
-                  <div className="relative w-12 h-12">
-                    <div className="absolute inset-0 rounded-full border-4 border-[#00d4ff]/20" />
-                    <div className="absolute inset-0 rounded-full border-4 border-t-[#00d4ff] animate-spin" />
-                  </div>
-                  <p className="text-gray-500 text-sm">Loading full library…</p>
-                  <p className="text-gray-700 text-xs">15,000+ cosmetics incoming</p>
-                </div>
-              )}
-
-              {/* Full library error */}
-              {allError && !allLoading && (
-                <div className="flex items-center justify-center h-32">
-                  <p className="text-red-400 text-sm">{allError}</p>
-                </div>
-              )}
-
-              {/* Full library loaded */}
-              {!allLoading && !allError && (
-                <>
-                  {filtered.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-48 gap-3">
-                      <p className="text-gray-500 text-lg">No cosmetics found</p>
-                      <button
-                        onClick={() => { setSearch(''); setActiveType('all') }}
-                        className="text-[#00d4ff] text-sm hover:underline"
-                      >
-                        Clear filters
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 lg:gap-3">
-                        {paginated.map(item => (
-                          <CosmeticCard key={item.id} item={item} onClick={() => setSelected(item)} />
-                        ))}
-                      </div>
-
-                      {/* Infinite scroll trigger */}
-                      <div ref={loaderRef} className="h-16 flex items-center justify-center mt-6">
-                        {paginated.length < filtered.length && (
-                          <div className="w-8 h-8 rounded-full border-2 border-[#00d4ff]/30 border-t-[#00d4ff] animate-spin" />
-                        )}
-                        {paginated.length >= filtered.length && filtered.length > PAGE_SIZE && (
-                          <p className="text-gray-600 text-xs">
-                            All {filtered.length.toLocaleString()} cosmetics loaded
-                          </p>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-
-      {selected && (
-        <CosmeticModal item={selected} onClose={() => setSelected(null)} />
+      {filterOpen && (
+        <FilterModal
+          rarities={rarityOptions}
+          selectedRarities={rarities}
+          onToggleRarity={toggleRarity}
+          chapters={chapterOptions}
+          chapter={chapter}
+          onChapter={changeChapter}
+          sort={sort}
+          onSort={changeSort}
+          resultCount={filtered.length}
+          onClear={clearFilters}
+          onClose={closeFilter}
+        />
       )}
+
+      {selected && <CosmeticDetailModal item={selected} onClose={closeDetail} />}
     </div>
   )
 }

@@ -77,6 +77,7 @@ export interface CarItem {
   type: { value: string; displayValue: string }
   rarity: { value: string; displayValue: string }
   images: { small: string; large: string }
+  added?: string
 }
 
 export interface TrackItem {
@@ -89,6 +90,8 @@ export interface TrackItem {
   duration?: number
   albumArt?: string
   genres?: string[]
+  difficulty?: Record<string, number>
+  added?: string
 }
 
 export interface InstrumentItem {
@@ -98,6 +101,7 @@ export interface InstrumentItem {
   type: { value: string; displayValue: string }
   rarity: { value: string; displayValue: string }
   images: { small: string; large: string }
+  added?: string
 }
 
 export interface LegoKitItem {
@@ -106,6 +110,7 @@ export interface LegoKitItem {
   type: { value: string; displayValue: string }
   series?: { value: string; image: string; colors: string[] }
   images: { small: string; large: string; wide?: string }
+  added?: string
 }
 
 export interface Playlist {
@@ -176,6 +181,34 @@ export interface BRCosmetic {
   }
   added: string
   shopHistory?: string[]
+  variants?: CosmeticVariant[]
+  showcaseVideo?: string
+  unlockRequirements?: string
+  customExclusiveCallout?: string
+}
+
+export interface CosmeticVariant {
+  channel: string
+  type?: string
+  options: { tag: string; name: string; image: string }[]
+}
+
+// /v2/cosmetics: every cosmetic, split by kind.
+// (lego styles and Fall Guys beans are alternate looks of BR items, so not listed here)
+export interface AllCosmetics {
+  br: BRCosmetic[]
+  tracks: TrackItem[]
+  instruments: InstrumentItem[]
+  cars: CarItem[]
+  legoKits: LegoKitItem[]
+}
+
+// /v2/cosmetics/new: the items added in the latest game update.
+export interface NewCosmetics {
+  date: string
+  build: string
+  previousBuild: string
+  items: Partial<AllCosmetics>
 }
 
 export interface ModeStats {

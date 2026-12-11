@@ -1,5 +1,6 @@
 import type {
-  BRCosmetic,
+  AllCosmetics,
+  NewCosmetics,
   NewsData,
   PlayerStats,
   Playlist,
@@ -61,12 +62,12 @@ export const getMap = async () => {
 
 export const getNewCosmetics = async () => {
   const data = await fetchFN('v2/cosmetics/new')
-  return data.data
+  return data.data as NewCosmetics
 }
 
-export const getAllBRCosmetics = async () => {
-  const data = await fetchFN('v2/cosmetics/br')
-  return data.data as BRCosmetic[]
+export const getAllCosmetics = async () => {
+  const data = await fetchFN('v2/cosmetics')
+  return data.data as AllCosmetics
 }
 
 export const getPlayerStats = async (

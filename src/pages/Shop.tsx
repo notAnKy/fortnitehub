@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useItemShop } from '../hooks/useItemShop'
 import ShopItemCard from '../components/shop/ShopItem'
+import { FilterCheckbox, FilterDialog, FilterHeading, FilterOption } from '../components/ui/FilterDialog'
 import type { ShopEntry } from '../types/fortnite'
 import {
   getEntryType,
@@ -49,15 +50,6 @@ const ResetCountdown = () => {
 
 // ── Small shared pieces ──────────────────────────────────────────────────────
 
-const useEscape = (active: boolean, onEscape: () => void) => {
-  useEffect(() => {
-    if (!active) return
-    const fn = (e: KeyboardEvent) => { if (e.key === 'Escape') onEscape() }
-    window.addEventListener('keydown', fn)
-    return () => window.removeEventListener('keydown', fn)
-  }, [active, onEscape])
-}
-
 const Count = ({ n, active }: { n: number; active?: boolean }) => (
   <span
     className={`ml-1.5 rounded px-1.5 py-px text-xs font-bold tabular-nums ${
@@ -83,103 +75,35 @@ interface FilterModalProps {
 
 const FilterModal = ({
   typeCounts, selected, onToggle, sortBy, onSort, resultCount, onClear, onClose,
-}: FilterModalProps) => {
-  useEscape(true, onClose)
-  const hasFilters = selected.size > 0 || sortBy !== 'shop'
-
-  return (
-    <div
-      className="fixed inset-0 z-150 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filter shop"
-        className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-white/10 bg-[#17181d] p-5 sm:p-7"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="font-display text-3xl font-extrabold uppercase text-white">Filter Shop</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="w-9 h-9 rounded-full text-white/60 hover:text-white hover:bg-white/8 text-2xl leading-none"
-          >
-            ×
-          </button>
-        </div>
-
-        <h3 className="font-display text-lg font-bold uppercase tracking-wide text-white/50 mb-3">Item type</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
-          {typeCounts.map(t => {
-            const checked = selected.has(t.key)
-            return (
-              <label
-                key={t.key}
-                className="flex items-center gap-3 rounded-lg px-2 py-2 cursor-pointer hover:bg-white/4 select-none"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => onToggle(t.key)}
-                  className="peer sr-only"
-                />
-                <span
-                  className={`flex w-5 h-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#00d4ff] ${
-                    checked ? 'bg-white border-white' : 'border-white/30'
-                  }`}
-                >
-                  {checked && (
-                    <svg viewBox="0 0 12 12" className="w-3 h-3 text-black" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                      <path d="M2 6.5l2.5 2.5L10 3.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  )}
-                </span>
-                <span className="text-sm font-semibold text-white">
-                  {t.label} <span className="text-white/40 tabular-nums">[{t.count}]</span>
-                </span>
-              </label>
-            )
-          })}
-        </div>
-
-        <h3 className="font-display text-lg font-bold uppercase tracking-wide text-white/50 mt-6 mb-3">Sort by</h3>
-        <div className="flex flex-wrap gap-2">
-          {SORT_OPTIONS.map(o => (
-            <button
-              key={o.value}
-              onClick={() => onSort(o.value)}
-              className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
-                sortBy === o.value
-                  ? 'bg-white text-black'
-                  : 'bg-white/6 text-white/70 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-7 grid grid-cols-2 gap-3">
-          <button
-            onClick={onClear}
-            disabled={!hasFilters}
-            className="rounded-xl py-3 font-display text-xl font-extrabold uppercase bg-white/6 text-white/80 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-white/6"
-          >
-            Clear
-          </button>
-          <button
-            onClick={onClose}
-            className="rounded-xl py-3 font-display text-xl font-extrabold uppercase bg-white text-black hover:bg-white/90"
-          >
-            Show {resultCount} {resultCount === 1 ? 'item' : 'items'}
-          </button>
-        </div>
-      </div>
+}: FilterModalProps) => (
+  <FilterDialog
+    title="Filter Shop"
+    resultCount={resultCount}
+    canClear={selected.size > 0 || sortBy !== 'shop'}
+    onClear={onClear}
+    onClose={onClose}
+  >
+    <FilterHeading first>Item type</FilterHeading>
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
+      {typeCounts.map(t => (
+        <FilterCheckbox
+          key={t.key}
+          label={t.label}
+          count={t.count}
+          checked={selected.has(t.key)}
+          onChange={() => onToggle(t.key)}
+        />
+      ))}
     </div>
-  )
-}
+
+    <FilterHeading>Sort by</FilterHeading>
+    <div className="flex flex-wrap gap-2">
+      {SORT_OPTIONS.map(o => (
+        <FilterOption key={o.value} label={o.label} active={sortBy === o.value} onClick={() => onSort(o.value)} />
+      ))}
+    </div>
+  </FilterDialog>
+)
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
