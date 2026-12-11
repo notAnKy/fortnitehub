@@ -65,9 +65,28 @@ export const getNewCosmetics = async () => {
   return data.data as NewCosmetics
 }
 
-export const getAllCosmetics = async () => {
-  const data = await fetchFN('v2/cosmetics')
-  return data.data as AllCosmetics
+// The full cosmetics list (~21 MB) is too big for Vercel's CDN to cache, so
+// going through /api/proxy cost a function run and ~2.4 s on every visit.
+// It needs no API key and fortnite-api.com allows browser requests (CORS), so
+// fetch it directly. If anything goes wrong, fall back to the proxy as before.
+const COSMETICS_DIRECT_URL = 'https://fortnite-api.com/v2/cosmetics'
+
+const fetchCosmeticsDirect = async (): Promise<AllCosmetics> => {
+  const res = await fetch(COSMETICS_DIRECT_URL, { signal: AbortSignal.timeout(20_000) })
+  if (!res.ok) throw new Error(`Direct cosmetics request failed (${res.status})`)
+  const body = await res.json()
+  if (!Array.isArray(body?.data?.br)) throw new Error('Unexpected cosmetics response')
+  return body.data as AllCosmetics
+}
+
+export const getAllCosmetics = async (): Promise<AllCosmetics> => {
+  try {
+    return await fetchCosmeticsDirect()
+  } catch (err) {
+    console.warn('Loading cosmetics directly failed, using the proxy instead:', err)
+    const data = await fetchFN('v2/cosmetics')
+    return data.data as AllCosmetics
+  }
 }
 
 export type StatsErrorCode = 'not-found' | 'no-matches' | 'private' | 'failed'
