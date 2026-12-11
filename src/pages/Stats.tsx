@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { getPlayerStats, StatsError } from '../api/fortniteApi'
 import type { StatsErrorCode } from '../api/fortniteApi'
 import type { InputStats, ModeStats, PlayerStats } from '../types/fortnite'
+import Surprise from '../components/Surprise'
+import { isSecretCode } from '../lib/surprise'
 
 type TimeWindow = 'lifetime' | 'season'
 type InputKey = 'all' | 'keyboardMouse' | 'gamepad' | 'touch'
@@ -172,6 +174,8 @@ const Stats = () => {
   const [error, setError] = useState<{ code: StatsErrorCode; name: string } | null>(null)
   const [result, setResult] = useState<{ data: PlayerStats; platform: string } | null>(null)
   const requestId = useRef(0)
+  const [showSurprise, setShowSurprise] = useState(false)
+  const closeSurprise = useCallback(() => setShowSurprise(false), [])
 
   // Fetches stats and stores the outcome; the latest request wins if several overlap.
   // State is only set after the await, so this is safe to start from an effect.
@@ -207,6 +211,12 @@ const Stats = () => {
   const submit = (tw: TimeWindow = timeWindow) => {
     const name = query.trim()
     if (!name) return
+    // The secret code opens the surprise instead of searching (and never goes in the URL).
+    if (isSecretCode(name)) {
+      setQuery('')
+      setShowSurprise(true)
+      return
+    }
     setParams(tw === 'season' ? { name, time: 'season' } : { name }, { replace: true })
     lookup(name, tw)
   }
@@ -343,6 +353,8 @@ const Stats = () => {
           </div>
         )}
       </main>
+
+      {showSurprise && <Surprise onClose={closeSurprise} />}
     </div>
   )
 }

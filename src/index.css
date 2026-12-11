@@ -17,3 +17,34 @@ select option {
 img {
   content-visibility: auto;
 }
+
+/* ── Secret surprise (Stats page) ── */
+@keyframes float-up-left {
+  0%   { transform: translate(0, 10vh) rotate(0deg);        opacity: 0; }
+  10%  { opacity: 1; }
+  50%  { transform: translate(-30px, -50vh) rotate(-12deg); }
+  90%  { opacity: 1; }
+  100% { transform: translate(10px, -110vh) rotate(8deg);   opacity: 0; }
+}
+
+@keyframes float-up-right {
+  0%   { transform: translate(0, 10vh) rotate(0deg);        opacity: 0; }
+  10%  { opacity: 1; }
+  50%  { transform: translate(30px, -50vh) rotate(12deg);   }
+  90%  { opacity: 1; }
+  100% { transform: translate(-10px, -110vh) rotate(-8deg); opacity: 0; }
+}
+
+@keyframes surprise-pop {
+  0%   { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+.surprise-card {
+  animation: surprise-pop 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surprise-floater { animation: none !important; display: none; }
+  .surprise-card { animation: none; }
+}
