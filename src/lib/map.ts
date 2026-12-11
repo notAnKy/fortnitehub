@@ -21,6 +21,7 @@ export interface MapMarker {
   // Position on the map image, 0–1 from the left / top edge.
   u: number
   v: number
+  heightMeters: number
 }
 
 // Game world → map image. Measured against the labels fortnite-api draws on
@@ -37,6 +38,38 @@ export const worldToMap = (x: number, y: number) => ({
   v: (SCALE * y + OFFSET_Y) / IMAGE_SIZE,
 })
 
+// Map image → game world (inverse of worldToMap).
+export const mapToWorld = (u: number, v: number) => ({
+  x: (u * IMAGE_SIZE - OFFSET_X) / SCALE,
+  y: (v * IMAGE_SIZE - OFFSET_Y) / SCALE,
+})
+
+// Game units are centimetres.
+export const distanceMeters = (a: { u: number; v: number }, b: { u: number; v: number }) => {
+  const wa = mapToWorld(a.u, a.v)
+  const wb = mapToWorld(b.u, b.v)
+  return Math.hypot(wa.x - wb.x, wa.y - wb.y) / 100
+}
+
+// The in-game map grid: 10 × 10 over the whole map, columns A–J, rows 1–10.
+export const GRID_SIZE = 10
+export const GRID_COLUMNS = 'ABCDEFGHIJ'.split('')
+export const gridCell = (u: number, v: number) => {
+  const col = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor(u * GRID_SIZE)))
+  const row = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor(v * GRID_SIZE)))
+  return `${GRID_COLUMNS[col]}${row + 1}`
+}
+
+export const nearestMarker = (markers: MapMarker[], u: number, v: number) => {
+  let best: MapMarker | null = null
+  let bestD = Infinity
+  for (const m of markers) {
+    const d = (m.u - u) ** 2 + (m.v - v) ** 2
+    if (d < bestD) { bestD = d; best = m }
+  }
+  return best
+}
+
 export const buildMarkers = (pois: MapPoi[]): MapMarker[] =>
   pois
     .map(p => ({
@@ -44,6 +77,7 @@ export const buildMarkers = (pois: MapPoi[]): MapMarker[] =>
       name: p.name,
       kind: (p.id.includes('.POI.') ? 'named' : 'landmark') as MarkerKind,
       ...worldToMap(p.location.x, p.location.y),
+      heightMeters: Math.round(p.location.z / 100),
     }))
     .filter(m => m.name && m.u >= 0 && m.u <= 1 && m.v >= 0 && m.v <= 1)
     .sort((a, b) => a.name.localeCompare(b.name))
