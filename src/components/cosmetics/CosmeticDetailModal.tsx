@@ -2,13 +2,13 @@ import { useState } from 'react'
 import type { Cosmetic } from '../../lib/cosmetics'
 import { formatDate, formatDuration, getCosmeticBackground } from '../../lib/cosmetics'
 import { useEscape } from '../../hooks/useEscape'
+import StyleSwitch from '../ui/StyleSwitch'
+import type { StyleView } from '../ui/StyleSwitch'
 
 interface Props {
   item: Cosmetic
   onClose: () => void
 }
-
-type View = 'default' | 'lego' | 'bean'
 
 const DIFFICULTY_PARTS: { key: string; label: string }[] = [
   { key: 'vocals', label: 'Vocals' },
@@ -29,7 +29,7 @@ const DifficultyBar = ({ label, value }: { label: string; value: number }) => (
 )
 
 const CosmeticDetailModal = ({ item, onClose }: Props) => {
-  const [view, setView] = useState<View>('default')
+  const [view, setView] = useState<StyleView>('default')
   const [styleImage, setStyleImage] = useState<string | null>(null)
   useEscape(true, onClose)
 
@@ -43,12 +43,6 @@ const CosmeticDetailModal = ({ item, onClose }: Props) => {
     view === 'lego' ? lego :
     view === 'bean' ? bean :
     styleImage ?? mainImage
-
-  const views: { value: View; label: string }[] = [
-    { value: 'default', label: 'Default' },
-    ...(lego ? [{ value: 'lego' as View, label: 'LEGO' }] : []),
-    ...(bean ? [{ value: 'bean' as View, label: 'Fall Guys' }] : []),
-  ]
 
   // All style options across the item's variant channels.
   const styles = (br?.variants ?? []).flatMap(v => v.options.filter(o => o.image))
@@ -112,25 +106,20 @@ const CosmeticDetailModal = ({ item, onClose }: Props) => {
             />
           )}
 
-          {views.length > 1 && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1 rounded-lg bg-black/55 p-1 backdrop-blur-sm">
-              {views.map(v => (
-                <button
-                  key={v.value}
-                  onClick={() => { setView(v.value); setStyleImage(null) }}
-                  className={`rounded-md px-3 py-1 font-display text-sm font-bold uppercase tracking-wide transition-colors ${
-                    view === v.value ? 'bg-white text-black' : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Info side */}
         <div className="flex flex-col p-6 md:max-h-[90vh] md:overflow-y-auto">
+          {(lego || bean) && (
+            <div className="mb-4">
+              <StyleSwitch
+                hasLego={!!lego}
+                hasBean={!!bean}
+                value={view}
+                onChange={v => { setView(v); setStyleImage(null) }}
+              />
+            </div>
+          )}
           {kicker && (
             <p className="font-display text-sm font-bold uppercase tracking-widest text-white/45">{kicker}</p>
           )}

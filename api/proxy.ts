@@ -118,15 +118,18 @@ export default async function handler(
       })
     }
 
-    const data = await response.json()
+    // Pass the JSON through as text: parsing and re-serialising it would only
+    // cost time and memory (the full cosmetics list is ~21 MB).
+    const body = await response.text()
 
     // Only cache successful responses; errors (e.g. player not found) must not stick.
     res.setHeader(
       'Cache-Control',
       response.ok ? getCacheControl(pathParam) : 'no-store'
     )
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
 
-    return res.status(response.status).json(data)
+    return res.status(response.status).send(body)
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') {
       return res.status(504).json({

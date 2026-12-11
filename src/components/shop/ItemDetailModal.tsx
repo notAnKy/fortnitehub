@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { ShopEntry, ShopItem } from '../../types/fortnite'
 import { getRarityStyle } from '../../lib/rarity'
 import { formatTimeLeft, getEntryImage, getTileBackground } from '../../lib/shop'
+import StyleSwitch from '../ui/StyleSwitch'
+import type { StyleView } from '../ui/StyleSwitch'
 
 interface Props {
   item: ShopItem
@@ -11,8 +13,6 @@ interface Props {
   onClose: () => void
 }
 
-type View = 'default' | 'lego' | 'bean'
-
 const VBUCK_ICON = 'https://fortnite-api.com/images/vbuck.png'
 
 const formatDate = (iso?: string) =>
@@ -21,7 +21,7 @@ const formatDate = (iso?: string) =>
     : null
 
 const ItemDetailModal = ({ item, entry, onClose }: Props) => {
-  const [view, setView] = useState<View>('default')
+  const [view, setView] = useState<StyleView>('default')
   const [now] = useState(() => Date.now())
 
   useEffect(() => {
@@ -40,12 +40,6 @@ const ItemDetailModal = ({ item, entry, onClose }: Props) => {
   const defaultImage = entryImage?.src ?? item.images?.featured ?? item.images?.icon ?? item.images?.smallIcon
   const image = view === 'lego' ? lego : view === 'bean' ? bean : defaultImage
   const isRender = view === 'default' && !!entryImage?.isRender
-
-  const views: { value: View; label: string }[] = [
-    { value: 'default', label: 'Default' },
-    ...(lego ? [{ value: 'lego' as View, label: 'LEGO' }] : []),
-    ...(bean ? [{ value: 'bean' as View, label: 'Fall Guys' }] : []),
-  ]
 
   const details = [
     // Unannounced sets come through as placeholders like "Set_09": hide those.
@@ -100,25 +94,15 @@ const ItemDetailModal = ({ item, entry, onClose }: Props) => {
             />
           )}
 
-          {views.length > 1 && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1 rounded-lg bg-black/55 p-1 backdrop-blur-sm">
-              {views.map(v => (
-                <button
-                  key={v.value}
-                  onClick={() => setView(v.value)}
-                  className={`rounded-md px-3 py-1 font-display text-sm font-bold uppercase tracking-wide transition-colors ${
-                    view === v.value ? 'bg-white text-black' : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Info side */}
         <div className="flex flex-col p-6 md:overflow-y-auto">
+          {(lego || bean) && (
+            <div className="mb-4">
+              <StyleSwitch hasLego={!!lego} hasBean={!!bean} value={view} onChange={setView} />
+            </div>
+          )}
           <p className="font-display text-sm font-bold uppercase tracking-widest text-white/45">
             {item.rarity?.displayValue}{item.type?.displayValue ? ` · ${item.type.displayValue}` : ''}
           </p>
