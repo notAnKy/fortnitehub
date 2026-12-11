@@ -2,176 +2,116 @@ import { useState } from 'react'
 import type { ShopEntry, ShopItem } from '../../types/fortnite'
 import ItemDetailModal from './ItemDetailModal'
 import BundleModal from './BundleModal'
-import { getRarityStyle } from '../../lib/rarity'
+import {
+  formatTimeLeft,
+  getEntryImage,
+  getEntryName,
+  getTileBackground,
+  getTileSpan,
+} from '../../lib/shop'
 
 interface Props {
   entry: ShopEntry
+  now: number
 }
 
-const VBuckIcon = () => (
-  <img src="https://fortnite-api.com/images/vbuck.png" alt="vbucks" className="w-3.5 h-3.5 inline-block" />
-)
+const VBUCK_ICON = 'https://fortnite-api.com/images/vbuck.png'
 
-const ShopItemCard = ({ entry }: Props) => {
+// The small label in the top-left corner (NEW, discounts, "Customizable"…).
+const getLabel = (entry: ShopEntry) => {
+  const banner = entry.banner
+  if (!banner?.value) return null
+  if (banner.backendValue === 'New') {
+    return { text: 'New', className: 'bg-[#ffe14d] text-black' }
+  }
+  if (banner.backendValue === 'AmountOff') {
+    return { text: banner.value, className: 'bg-white text-black' }
+  }
+  return { text: banner.value, className: 'bg-black/55 text-white backdrop-blur-sm' }
+}
+
+const ShopItemCard = ({ entry, now }: Props) => {
   const [showBundle, setShowBundle] = useState(false)
   const [selectedItem, setSelectedItem] = useState<ShopItem | null>(null)
 
-  const isBundle = !!(entry.bundle && entry.bundle.name)
-  const allBrItems = entry.brItems ?? []
-  const mainItem = allBrItems[0] ?? null
-  const mainCar = entry.cars?.[0] ?? null
-  const mainTrack = entry.tracks?.[0] ?? null
-  const mainInstrument = entry.instruments?.[0] ?? null
-  const mainLegoKit = entry.legoKits?.[0] ?? null
+  const isBundle = !!entry.bundle?.name
+  const mainItem = entry.brItems?.[0] ?? null
+  const clickable = isBundle || !!mainItem
 
-  const hasContent = mainItem || mainCar || mainTrack || mainInstrument || mainLegoKit || isBundle
-  if (!hasContent) return null
+  const name = getEntryName(entry)
+  const image = getEntryImage(entry)
+  const label = getLabel(entry)
+  const timeLeft = formatTimeLeft(entry.outDate, now)
+  const isWide = getTileSpan(entry) >= 2
+  const discounted = entry.regularPrice > entry.finalPrice
 
-  const rarity = mainItem?.rarity?.value ?? mainCar?.rarity?.value ?? mainInstrument?.rarity?.value ?? 'common'
-  const { gradient, border } = getRarityStyle(rarity)
-
-  // Get display name
-  const displayName = isBundle
-    ? (entry.bundle?.name ?? 'Bundle')
-    : mainItem?.name
-    ?? mainCar?.name
-    ?? mainTrack?.title
-    ?? mainInstrument?.name
-    ?? mainLegoKit?.name
-    ?? 'Unknown'
-
-  // Get subtitle
-  const subtitle = isBundle
-    ? `${allBrItems.length} items`
-    : mainItem?.type?.displayValue
-    ?? mainCar?.type?.displayValue
-    ?? (mainTrack ? mainTrack.artist : null)
-    ?? mainInstrument?.type?.displayValue
-    ?? mainLegoKit?.type?.displayValue
-    ?? ''
-
-  // Get image
-  const getImage = () => {
-    if (isBundle && entry.bundle?.image) return entry.bundle.image
-    if (mainItem) return mainItem.images?.featured ?? mainItem.images?.icon ?? mainItem.images?.smallIcon ?? null
-    if (mainCar) return mainCar.images?.large ?? mainCar.images?.small ?? null
-    if (mainTrack) return mainTrack.albumArt ?? null
-    if (mainInstrument) return mainInstrument.images?.large ?? mainInstrument.images?.small ?? null
-    if (mainLegoKit) return mainLegoKit.images?.large ?? mainLegoKit.images?.small ?? null
-    return null
+  const open = () => {
+    if (isBundle) setShowBundle(true)
+    else if (mainItem) setSelectedItem(mainItem)
   }
-
-  const image = getImage()
-
-  // Special card style for tracks
-  const isTrack = !!mainTrack && !mainItem
-  const isInstrument = !!mainInstrument && !mainItem
-  const isLegoKit = !!mainLegoKit && !mainItem
-  const isCar = !!mainCar && !mainItem
-
-  const getSpecialGradient = () => {
-    if (isTrack) return 'from-pink-900 to-purple-900'
-    if (isInstrument) return 'from-orange-900 to-red-900'
-    if (isLegoKit) return 'from-yellow-900 to-orange-900'
-    if (isCar) return 'from-blue-900 to-cyan-900'
-    return gradient
-  }
-
-  const getSpecialBorder = () => {
-    if (isTrack) return 'border-pink-500'
-    if (isInstrument) return 'border-orange-500'
-    if (isLegoKit) return 'border-yellow-500'
-    if (isCar) return 'border-cyan-500'
-    return border
-  }
-
-  const getTypeBadge = () => {
-    if (isTrack) return { label: '🎵 JAM TRACK', color: 'bg-pink-500' }
-    if (isInstrument) return { label: '🎸 INSTRUMENT', color: 'bg-orange-500' }
-    if (isLegoKit) return { label: '🧱 LEGO KIT', color: 'bg-yellow-500 text-black' }
-    if (isCar) return { label: '🚗 CAR', color: 'bg-cyan-500 text-black' }
-    return null
-  }
-
-  const typeBadge = getTypeBadge()
-  const cardGradient = getSpecialGradient()
-  const cardBorder = getSpecialBorder()
 
   return (
     <>
-      <div
-        className={`group relative rounded-xl overflow-hidden border ${cardBorder} cursor-pointer transform transition-all duration-300 hover:scale-105 hover:shadow-2xl`}
-        onClick={() => {
-          if (isBundle) setShowBundle(true)
-          else if (mainItem) setSelectedItem(mainItem)
-        }}
+      <button
+        type="button"
+        onClick={open}
+        disabled={!clickable}
+        className={`group relative overflow-hidden rounded-xl text-left outline-none ring-[#00d4ff] focus-visible:ring-2 disabled:cursor-default ${
+          isWide ? 'col-span-2 aspect-3/2' : 'aspect-3/4'
+        }`}
+        style={{ background: getTileBackground(entry) }}
       >
-        <div className={`absolute inset-0 bg-linear-to-b ${cardGradient} opacity-80`} />
+        {image && (
+          <img
+            src={image.src}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] group-disabled:group-hover:scale-100"
+            style={{ objectPosition: image.isRender ? '50% 30%' : '50% 45%' }}
+          />
+        )}
 
-        {/* Image / Album art */}
-        <div className="relative aspect-square">
-          {image
-            ? <img src={image} alt={displayName} className="w-full h-full object-cover" loading="lazy" decoding="async" />
-            : (
-              <div className="w-full h-full flex items-center justify-center">
-                <span className="text-4xl">
-                  {isTrack ? '🎵' : isInstrument ? '🎸' : isLegoKit ? '🧱' : '🎮'}
+        {/* Fade so the text stays readable on any image */}
+        <div className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/90 via-black/45 to-transparent" />
+
+        {label && (
+          <span
+            className={`absolute top-2.5 left-2.5 max-w-[85%] truncate rounded-md px-2 py-0.5 font-display text-sm font-bold uppercase tracking-wide ${label.className}`}
+          >
+            {label.text}
+          </span>
+        )}
+
+        <div className="absolute inset-x-0 bottom-0 p-3">
+          <p
+            className={`font-display font-extrabold uppercase leading-[0.95] text-white line-clamp-2 ${
+              isWide ? 'text-2xl md:text-3xl' : 'text-xl'
+            }`}
+          >
+            {name}
+          </p>
+
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <img src={VBUCK_ICON} alt="V-Bucks" className="w-4 h-4 shrink-0" />
+              <span className="font-display text-lg font-bold text-white leading-none">
+                {entry.finalPrice.toLocaleString()}
+              </span>
+              {discounted && (
+                <span className="font-display text-sm font-bold text-white/45 line-through leading-none">
+                  {entry.regularPrice.toLocaleString()}
                 </span>
-              </div>
-            )
-          }
-
-          {/* Track duration overlay */}
-          {isTrack && mainTrack?.duration && (
-            <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded">
-              {Math.floor(mainTrack.duration / 60)}:{String(mainTrack.duration % 60).padStart(2, '0')}
+              )}
             </div>
-          )}
-        </div>
-
-        {/* Banner */}
-        {entry.banner?.value && (
-          <div className={`absolute top-2 left-2 text-xs font-black px-2 py-0.5 rounded ${
-            entry.banner.value.toLowerCase().includes('leav')
-              ? 'bg-red-500 text-white'
-              : 'bg-yellow-400 text-black'
-          }`}>
-            {entry.banner.value}
-          </div>
-        )}
-
-        {/* Type badge top right */}
-        {typeBadge && (
-          <div className={`absolute top-2 right-2 ${typeBadge.color} text-white text-xs font-bold px-1.5 py-0.5 rounded`}>
-            {typeBadge.label}
-          </div>
-        )}
-
-        {/* Bundle badge */}
-        {isBundle && (
-          <div className="absolute top-2 right-2 bg-purple-500 text-white text-xs font-bold px-1.5 py-0.5 rounded">
-            BUNDLE
-          </div>
-        )}
-
-        {/* Bottom info */}
-        <div className="relative bg-black/70 backdrop-blur-sm px-2 py-2">
-          <p className="text-white font-black text-xs uppercase leading-tight truncate">{displayName}</p>
-          <p className="text-gray-400 text-xs truncate capitalize">{subtitle}</p>
-          {isBundle && (
-            <p className="text-gray-500 text-xs">tap to expand</p>
-          )}
-          <div className="flex items-center gap-1 mt-1">
-            <VBuckIcon />
-            <span className="text-yellow-400 font-bold text-xs">{entry.finalPrice.toLocaleString()}</span>
-            {entry.regularPrice !== entry.finalPrice && (
-              <span className="text-gray-500 line-through text-xs ml-1">
-                {entry.regularPrice.toLocaleString()}
+            {timeLeft && (
+              <span className="shrink-0 font-display text-sm font-bold uppercase text-white/55 leading-none">
+                {timeLeft}
               </span>
             )}
           </div>
         </div>
-      </div>
+      </button>
 
       {showBundle && (
         <BundleModal entry={entry} onClose={() => setShowBundle(false)} />

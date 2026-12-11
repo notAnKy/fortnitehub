@@ -5,9 +5,9 @@ import type { NewsData, NewsMotd, NewsMessage } from '../types/fortnite'
 type Tab = 'br' | 'stw' | 'creative'
 
 const TABS = [
-  { value: 'br'       as Tab, label: 'Battle Royale', icon: '⚔️', accent: '#3b82f6' },
-  { value: 'stw'      as Tab, label: 'Save the World', icon: '🌍', accent: '#f97316' },
-  { value: 'creative' as Tab, label: 'Creative',       icon: '🎨', accent: '#a855f7' },
+  { value: 'br'       as Tab, label: 'Battle Royale', accent: '#3b82f6' },
+  { value: 'stw'      as Tab, label: 'Save the World', accent: '#f97316' },
+  { value: 'creative' as Tab, label: 'Creative', accent: '#a855f7' },
 ]
 
 // ── MOTD Card ──────────────────────────────────────────────────────────────────
@@ -41,11 +41,9 @@ const MotdCard = ({ motd, accent, onClick }: MotdCardProps) => {
           />
         ) : (
           <div
-            className="w-full h-full flex items-center justify-center text-4xl"
+            className="w-full h-full"
             style={{ background: 'rgba(255,255,255,0.05)' }}
-          >
-            📰
-          </div>
+          />
         )}
         <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/10 to-transparent" />
 
@@ -290,7 +288,6 @@ const News = () => {
                       }
                 }
               >
-                <span>{tab.icon}</span>
                 {tab.label}
               </button>
             ))}
@@ -335,7 +332,7 @@ const News = () => {
                 <div className="absolute inset-0 bg-linear-to-r from-black/60 via-transparent to-transparent" />
                 <div className="absolute bottom-6 left-6">
                   <p className="text-gray-300 text-xs uppercase tracking-widest mb-1">
-                    {currentTab.icon} {currentTab.label}
+                    {currentTab.label}
                   </p>
                   <h2
                     className="text-4xl font-black uppercase tracking-widest"
@@ -404,7 +401,6 @@ const News = () => {
             {visibleMotds.length === 0 &&
               (!currentData.messages || currentData.messages.length === 0) && (
               <div className="flex flex-col items-center justify-center h-48 gap-3">
-                <div className="text-5xl">📭</div>
                 <p className="text-gray-500">No news available for {currentTab.label}</p>
               </div>
             )}

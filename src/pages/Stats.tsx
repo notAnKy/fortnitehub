@@ -155,9 +155,9 @@ const InputTab = ({ stats }: { stats?: InputStats }) => {
 // ── Main ───────────────────────────────────────────────────────────────────────
 const INPUT_TABS = [
   { label: 'All',        value: 'all'          },
-  { label: '⌨️ KB/Mouse', value: 'keyboardMouse' },
-  { label: '🎮 Controller', value: 'gamepad'   },
-  { label: '📱 Touch',   value: 'touch'        },
+  { label: 'KB/Mouse', value: 'keyboardMouse' },
+  { label: 'Controller', value: 'gamepad'   },
+  { label: 'Touch',   value: 'touch'        },
 ] as const
 
 const TIME_WINDOWS = [
@@ -276,7 +276,6 @@ const Stats = () => {
         {/* Error */}
         {error && !loading && (
           <div className="flex flex-col items-center justify-center h-48 gap-3">
-            <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-2xl">❌</div>
             <p className="text-red-400 font-bold text-lg">Player Not Found</p>
             <p className="text-gray-600 text-sm text-center max-w-sm">
               Could not find <span className="text-white font-bold">"{query}"</span> on Epic, PlayStation or Xbox.
@@ -340,7 +339,6 @@ const Stats = () => {
         {/* Empty state */}
         {!data && !loading && !error && (
           <div className="flex flex-col items-center justify-center h-64 gap-4 text-center">
-            <div className="text-6xl">🏆</div>
             <p className="text-gray-500">Search a player above to view their stats</p>
             <p className="text-gray-700 text-xs">We automatically check Epic Games, PlayStation and Xbox</p>
           </div>

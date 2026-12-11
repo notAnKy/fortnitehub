@@ -1,489 +1,480 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useItemShop } from '../hooks/useItemShop'
 import ShopItemCard from '../components/shop/ShopItem'
 import type { ShopEntry } from '../types/fortnite'
+import {
+  getEntryType,
+  getVisibleEntries,
+  groupIntoSections,
+  isLeavingSoon,
+  isNewEntry,
+} from '../lib/shop'
 
-const TYPE_ORDER: Record<string, number> = {
-  bundle: 0, outfit: 1, backpack: 2, pickaxe: 3,
-  glider: 4, emote: 5, spray: 6, toy: 7,
-  wrap: 8, musicpack: 9, loadingscreen: 10, contrail: 11,
-  car: 50, track: 51, instrument: 52, legokit: 53,
-}
+type Tab = 'all' | 'new' | 'leaving'
+type SortBy = 'shop' | 'price-desc' | 'price-asc'
 
-const getEntryType = (e: ShopEntry): string => {
-  if (e.bundle?.name)        return 'bundle'
-  if (e.brItems?.length)     return e.brItems[0].type?.value ?? 'unknown'
-  if (e.tracks?.length)      return 'track'
-  if (e.instruments?.length) return 'instrument'
-  if (e.cars?.length)        return 'car'
-  if (e.legoKits?.length)    return 'legokit'
-  return 'unknown'
-}
-
-const getSortOrder = (e: ShopEntry) => TYPE_ORDER[getEntryType(e)] ?? 99
-
-const BOTTOM_TYPES = ['track', 'instrument', 'car', 'legokit']
-
-const getSectionPriority = (entries: ShopEntry[]): number => {
-  const types = entries.map(e => getEntryType(e))
-  const isBottomSection = types.every(t => BOTTOM_TYPES.includes(t))
-  if (isBottomSection) return 1000
-  const mostRecent = entries.reduce((best, e) => {
-    const d = new Date(e.inDate ?? 0).getTime()
-    return d > best ? d : best
-  }, 0)
-  const daysSinceAdded = (Date.now() - mostRecent) / 86400000
-  if (daysSinceAdded < 3) return -daysSinceAdded
-  return entries[0]?.layout?.index ?? 500
-}
-
-const ACCENTS = [
-  { dot: '#3b82f6', text: 'text-blue-400',   border: 'border-blue-500'   },
-  { dot: '#a855f7', text: 'text-purple-400', border: 'border-purple-500' },
-  { dot: '#f97316', text: 'text-orange-400', border: 'border-orange-500' },
-  { dot: '#22c55e', text: 'text-green-400',  border: 'border-green-500'  },
-  { dot: '#ef4444', text: 'text-red-400',    border: 'border-red-500'    },
-  { dot: '#06b6d4', text: 'text-cyan-400',   border: 'border-cyan-500'   },
-  { dot: '#ec4899', text: 'text-pink-400',   border: 'border-pink-500'   },
-  { dot: '#eab308', text: 'text-yellow-400', border: 'border-yellow-500' },
-  { dot: '#6366f1', text: 'text-indigo-400', border: 'border-indigo-500' },
-  { dot: '#14b8a6', text: 'text-teal-400',   border: 'border-teal-500'   },
+const SORT_OPTIONS: { value: SortBy; label: string }[] = [
+  { value: 'shop',       label: 'Shop order'       },
+  { value: 'price-desc', label: 'Price: high to low' },
+  { value: 'price-asc',  label: 'Price: low to high' },
 ]
 
-const FILTER_GROUPS = [
-  {
-    label: 'Quick Filters',
-    filters: [
-      { label: '✦ New Today',    value: 'new'     },
-      { label: '⏳ Leaving Soon', value: 'leaving' },
-    ],
-  },
-  {
-    label: 'Battle Royale',
-    filters: [
-      { label: 'Outfits',     value: 'outfit'     },
-      { label: 'Emotes',      value: 'emote'      },
-      { label: 'Pickaxes',    value: 'pickaxe'    },
-      { label: 'Back Blings', value: 'backpack'   },
-      { label: 'Gliders',     value: 'glider'     },
-      { label: 'Sidekicks',   value: 'sidekick'   },
-      { label: 'Kicks',       value: 'shoe'       },
-      { label: 'Wraps',       value: 'wrap'       },
-      { label: 'Bundles',     value: 'bundle'     },
-    ],
-  },
-  {
-    label: 'Rocket Racing',
-    filters: [{ label: 'Cars', value: 'car' }],
-  },
-  {
-    label: 'Festival',
-    filters: [
-      { label: 'Jam Tracks',  value: 'track'      },
-      { label: 'Instruments', value: 'instrument' },
-    ],
-  },
-  {
-    label: 'LEGO',
-    filters: [{ label: 'LEGO Kits', value: 'legokit' }],
-  },
-]
+const VBUCK_ICON = 'https://fortnite-api.com/images/vbuck.png'
 
-const ALL_FILTERS = FILTER_GROUPS.flatMap(g => g.filters)
+const GRID =
+  'grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 md:gap-3'
+
+// ── Countdown to the daily reset (00:00 UTC) ─────────────────────────────────
+// Its own component so the ticking clock does not re-render the item grid.
+
+const msUntilReset = () => {
+  const reset = new Date()
+  reset.setUTCHours(24, 0, 0, 0)
+  return reset.getTime() - Date.now()
+}
+
+const formatCountdown = (ms: number) => {
+  const h = Math.floor(ms / 3_600_000)
+  const m = Math.floor((ms % 3_600_000) / 60_000)
+  const s = Math.floor((ms % 60_000) / 1000)
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+const ResetCountdown = () => {
+  const [ms, setMs] = useState(msUntilReset)
+  useEffect(() => {
+    const id = setInterval(() => setMs(msUntilReset()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return <span className="text-white tabular-nums">{formatCountdown(ms)}</span>
+}
+
+// ── Small shared pieces ──────────────────────────────────────────────────────
+
+const useEscape = (active: boolean, onEscape: () => void) => {
+  useEffect(() => {
+    if (!active) return
+    const fn = (e: KeyboardEvent) => { if (e.key === 'Escape') onEscape() }
+    window.addEventListener('keydown', fn)
+    return () => window.removeEventListener('keydown', fn)
+  }, [active, onEscape])
+}
+
+const Count = ({ n, active }: { n: number; active?: boolean }) => (
+  <span
+    className={`ml-1.5 rounded px-1.5 py-px text-xs font-bold tabular-nums ${
+      active ? 'bg-black/15 text-black/70' : 'bg-white/8 text-white/50'
+    }`}
+  >
+    {n}
+  </span>
+)
+
+// ── Filter window ────────────────────────────────────────────────────────────
+
+interface FilterModalProps {
+  typeCounts: { key: string; label: string; count: number }[]
+  selected: Set<string>
+  onToggle: (key: string) => void
+  sortBy: SortBy
+  onSort: (s: SortBy) => void
+  resultCount: number
+  onClear: () => void
+  onClose: () => void
+}
+
+const FilterModal = ({
+  typeCounts, selected, onToggle, sortBy, onSort, resultCount, onClear, onClose,
+}: FilterModalProps) => {
+  useEscape(true, onClose)
+  const hasFilters = selected.size > 0 || sortBy !== 'shop'
+
+  return (
+    <div
+      className="fixed inset-0 z-150 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Filter shop"
+        className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-white/10 bg-[#17181d] p-5 sm:p-7"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-display text-3xl font-extrabold uppercase text-white">Filter Shop</h2>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="w-9 h-9 rounded-full text-white/60 hover:text-white hover:bg-white/8 text-2xl leading-none"
+          >
+            ×
+          </button>
+        </div>
+
+        <h3 className="font-display text-lg font-bold uppercase tracking-wide text-white/50 mb-3">Item type</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
+          {typeCounts.map(t => {
+            const checked = selected.has(t.key)
+            return (
+              <label
+                key={t.key}
+                className="flex items-center gap-3 rounded-lg px-2 py-2 cursor-pointer hover:bg-white/4 select-none"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => onToggle(t.key)}
+                  className="peer sr-only"
+                />
+                <span
+                  className={`flex w-5 h-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#00d4ff] ${
+                    checked ? 'bg-white border-white' : 'border-white/30'
+                  }`}
+                >
+                  {checked && (
+                    <svg viewBox="0 0 12 12" className="w-3 h-3 text-black" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                      <path d="M2 6.5l2.5 2.5L10 3.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </span>
+                <span className="text-sm font-semibold text-white">
+                  {t.label} <span className="text-white/40 tabular-nums">[{t.count}]</span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+
+        <h3 className="font-display text-lg font-bold uppercase tracking-wide text-white/50 mt-6 mb-3">Sort by</h3>
+        <div className="flex flex-wrap gap-2">
+          {SORT_OPTIONS.map(o => (
+            <button
+              key={o.value}
+              onClick={() => onSort(o.value)}
+              className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
+                sortBy === o.value
+                  ? 'bg-white text-black'
+                  : 'bg-white/6 text-white/70 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-7 grid grid-cols-2 gap-3">
+          <button
+            onClick={onClear}
+            disabled={!hasFilters}
+            className="rounded-xl py-3 font-display text-xl font-extrabold uppercase bg-white/6 text-white/80 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-white/6"
+          >
+            Clear
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-xl py-3 font-display text-xl font-extrabold uppercase bg-white text-black hover:bg-white/90"
+          >
+            Show {resultCount} {resultCount === 1 ? 'item' : 'items'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
 
 const Shop = () => {
   const { entries, loading, error } = useItemShop()
-  const [activeFilter,  setActiveFilter]  = useState('all')
-  const [filterOpen,    setFilterOpen]    = useState(false)
-  const [sortBy, setSortBy] = useState<'default'|'price-asc'|'price-desc'|'name'>('price-desc')
-  const [countdown,     setCountdown]     = useState('')
+  const [tab, setTab] = useState<Tab>('all')
+  const [types, setTypes] = useState<Set<string>>(() => new Set())
+  const [sortBy, setSortBy] = useState<SortBy>('shop')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [sectionsOpen, setSectionsOpen] = useState(false)
   const [activeSection, setActiveSection] = useState('')
-  const [sidebarHover,  setSidebarHover]  = useState(false)
-  const sectionRefs  = useRef<Record<string, HTMLDivElement|null>>({})
-  const filterRef    = useRef<HTMLDivElement>(null)
-  const sidebarTimer = useRef<ReturnType<typeof setTimeout>|null>(null)
+  // Fixed at page load: enough precision for "leaving soon" and "16d 6h left".
+  const [now] = useState(() => Date.now())
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({})
+  const sectionsMenuRef = useRef<HTMLDivElement>(null)
 
   const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   })
 
-  useEffect(() => {
-    const tick = () => {
-      const now = new Date()
-      const midnight = new Date()
-      midnight.setUTCHours(24, 0, 0, 0)
-      const ms = midnight.getTime() - now.getTime()
-      const h = Math.floor(ms / 3600000)
-      const m = Math.floor((ms % 3600000) / 60000)
-      const s = Math.floor((ms % 60000) / 1000)
-      setCountdown(`${h}h ${m}m ${s}s`)
+  const visible = useMemo(() => getVisibleEntries(entries), [entries])
+  const totalVbucks = useMemo(() => visible.reduce((sum, e) => sum + e.finalPrice, 0), [visible])
+
+  const tabEntries = useMemo(() => ({
+    all: visible,
+    new: visible.filter(isNewEntry),
+    leaving: visible.filter(e => isLeavingSoon(e, now)),
+  }), [visible, now])
+
+  const inTab = tabEntries[tab]
+
+  // Counts per item type within the current tab, biggest first.
+  const typeCounts = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number }>()
+    for (const e of inTab) {
+      const t = getEntryType(e)
+      const row = map.get(t.key) ?? { ...t, count: 0 }
+      row.count++
+      map.set(t.key, row)
     }
-    tick()
-    const id = setInterval(tick, 1000)
-    return () => clearInterval(id)
-  }, [])
+    return [...map.values()].sort((a, b) => b.count - a.count)
+  }, [inTab])
 
-  useEffect(() => {
-    const fn = (e: MouseEvent) => {
-      if (filterRef.current && !filterRef.current.contains(e.target as Node))
-        setFilterOpen(false)
-    }
-    document.addEventListener('mousedown', fn)
-    return () => document.removeEventListener('mousedown', fn)
-  }, [])
+  const filtered = useMemo(
+    () => (types.size ? inTab.filter(e => types.has(getEntryType(e).key)) : inTab),
+    [inTab, types],
+  )
 
-  const validEntries = useMemo(() =>
-    entries.filter(e =>
-      e.brItems?.length || e.cars?.length ||
-      e.tracks?.length  || e.instruments?.length ||
-      e.legoKits?.length || e.bundle
-    ), [entries])
+  const sections = useMemo(() => groupIntoSections(filtered), [filtered])
 
-  const totalItems   = validEntries.length
-  const newCount     = validEntries.filter(e =>
-    e.banner?.value?.toLowerCase().includes('new')
-  ).length
-  const leavingCount = validEntries.filter(e => {
-    if (!e.outDate) return false
-    return new Date(e.outDate).getTime() - Date.now() < 86400000
-  }).length
+  const sortedFlat = useMemo(() => {
+    if (sortBy === 'shop') return []
+    const dir = sortBy === 'price-desc' ? -1 : 1
+    return [...filtered].sort((a, b) => dir * (a.finalPrice - b.finalPrice))
+  }, [filtered, sortBy])
 
-  const activeLabel = activeFilter === 'all'
-    ? 'All'
-    : ALL_FILTERS.find(f => f.value === activeFilter)?.label ?? activeFilter
-
-  const filtered = useMemo(() => {
-    let r = [...validEntries]
-    if      (activeFilter === 'new')        r = r.filter(e => e.banner?.value?.toLowerCase().includes('new'))
-    else if (activeFilter === 'leaving')    r = r.filter(e => { if (!e.outDate) return false; return new Date(e.outDate).getTime() - Date.now() < 86400000 })
-    else if (activeFilter === 'bundle')     r = r.filter(e => !!e.bundle?.name)
-    else if (activeFilter === 'outfit')     r = r.filter(e => e.brItems?.[0]?.type?.value === 'outfit')
-    else if (activeFilter === 'pickaxe')    r = r.filter(e => e.brItems?.[0]?.type?.value === 'pickaxe')
-    else if (activeFilter === 'glider')     r = r.filter(e => e.brItems?.[0]?.type?.value === 'glider')
-    else if (activeFilter === 'backpack')   r = r.filter(e => e.brItems?.[0]?.type?.value === 'backpack')
-    else if (activeFilter === 'wrap')       r = r.filter(e => e.brItems?.[0]?.type?.value === 'wrap')
-    else if (activeFilter === 'shoe')       r = r.filter(e => e.brItems?.[0]?.type?.value === 'shoe')
-    else if (activeFilter === 'sidekick')   r = r.filter(e => e.brItems?.[0]?.type?.value === 'sidekick')
-    else if (activeFilter === 'emote')      r = r.filter(e => ['emote','spray','toy'].includes(e.brItems?.[0]?.type?.value ?? ''))
-    else if (activeFilter === 'track')      r = r.filter(e => !!e.tracks?.length)
-    else if (activeFilter === 'instrument') r = r.filter(e => !!e.instruments?.length)
-    else if (activeFilter === 'legokit')    r = r.filter(e => !!e.legoKits?.length)
-    else if (activeFilter === 'car')        r = r.filter(e => !!e.cars?.length)
-
-    if      (sortBy === 'price-asc')  r.sort((a, b) => a.finalPrice - b.finalPrice)
-    else if (sortBy === 'price-desc') r.sort((a, b) => b.finalPrice - a.finalPrice)
-    else if (sortBy === 'name')       r.sort((a, b) =>
-      (a.brItems?.[0]?.name ?? a.bundle?.name ?? a.tracks?.[0]?.title ?? '').localeCompare(
-       b.brItems?.[0]?.name ?? b.bundle?.name ?? b.tracks?.[0]?.title ?? ''))
-    else r.sort((a, b) => (a.sortPriority ?? 0) - (b.sortPriority ?? 0))
-    return r
-  }, [validEntries, activeFilter, sortBy])
-
-  const grouped = useMemo(() => {
-    if (activeFilter !== 'all') {
-      return [{
-        name: activeLabel,
-        entries: [...filtered].sort((a, b) => getSortOrder(a) - getSortOrder(b)),
-        index: 0
-      }]
-    }
-    const map = new Map<string, { name: string; entries: ShopEntry[]; index: number }>()
-    filtered.forEach(entry => {
-      const name = entry.layout?.name ?? 'Featured'
-      const idx  = entry.layout?.index ?? 999
-      if (!map.has(name)) map.set(name, { name, entries: [], index: idx })
-      map.get(name)!.entries.push(entry)
+  const toggleType = (key: string) =>
+    setTypes(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
     })
-    map.forEach(g => g.entries.sort((a, b) => getSortOrder(a) - getSortOrder(b)))
-    const sections = Array.from(map.values())
-    sections.sort((a, b) => {
-      const pa = getSectionPriority(a.entries)
-      const pb = getSectionPriority(b.entries)
-      if (pa !== pb) return pa - pb
-      return a.index - b.index
-    })
-    return sections
-  }, [filtered, activeFilter, activeLabel])
 
-  const scrollTo = (name: string) => {
-    sectionRefs.current[name]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setActiveSection(name)
-  }
+  const clearFilters = () => { setTypes(new Set()); setSortBy('shop') }
 
+  const changeTab = (t: Tab) => { setTab(t); setTypes(new Set()) }
+
+  // Highlight the section currently on screen in the Sections menu.
   useEffect(() => {
     const obs = new IntersectionObserver(
-      es => es.forEach(e => {
-        if (e.isIntersecting) setActiveSection(e.target.getAttribute('data-section') ?? '')
+      items => items.forEach(i => {
+        if (i.isIntersecting) setActiveSection(i.target.getAttribute('data-section') ?? '')
       }),
-      { threshold: 0.15, rootMargin: '-90px 0px 0px 0px' }
+      { rootMargin: '-140px 0px -60% 0px' },
     )
     Object.values(sectionRefs.current).forEach(el => el && obs.observe(el))
     return () => obs.disconnect()
-  }, [grouped])
+  }, [sections, sortBy])
 
-  const handleSidebarEnter = () => {
-    if (sidebarTimer.current) clearTimeout(sidebarTimer.current)
-    setSidebarHover(true)
+  // Close the Sections menu on outside click.
+  useEffect(() => {
+    if (!sectionsOpen) return
+    const fn = (e: MouseEvent) => {
+      if (!sectionsMenuRef.current?.contains(e.target as Node)) setSectionsOpen(false)
+    }
+    document.addEventListener('mousedown', fn)
+    return () => document.removeEventListener('mousedown', fn)
+  }, [sectionsOpen])
+
+  const closeSections = useCallback(() => setSectionsOpen(false), [])
+  useEscape(sectionsOpen, closeSections)
+  const closeFilter = useCallback(() => setFilterOpen(false), [])
+
+  const jumpTo = (id: string) => {
+    sectionRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setSectionsOpen(false)
   }
-  const handleSidebarLeave = () => {
-    sidebarTimer.current = setTimeout(() => setSidebarHover(false), 300)
-  }
+
+  const activeFilterCount = types.size + (sortBy !== 'shop' ? 1 : 0)
+  const showSections = sortBy === 'shop'
+
+  const TABS: { value: Tab; label: string }[] = [
+    { value: 'all',     label: 'All'          },
+    { value: 'new',     label: 'New'          },
+    { value: 'leaving', label: 'Leaving Soon' },
+  ]
 
   return (
-    <div className="min-h-screen text-white flex flex-col"
-      style={{ background: 'linear-gradient(180deg,#0a0e1a 0%,#0d1117 100%)' }}>
+    <div className="min-h-screen bg-[#0e0f13] text-white">
 
-      {/* HEADER */}
-      <div className="sticky top-0 z-50 border-b border-white/5 shrink-0"
-        style={{ background: 'rgba(10,14,26,0.97)', backdropFilter: 'blur(20px)' }}>
-        <div className="max-w-screen-2xl mx-auto px-4 lg:px-6">
-
-          {/* Top row */}
-          <div className="flex items-center justify-between py-3 border-b border-white/5">
-            <div className="flex items-center gap-2">
-              <img src="https://fortnite-api.com/images/vbuck.png" alt="" className="w-6 h-6" />
-              <span className="font-black text-base lg:text-lg tracking-widest uppercase">Item Shop</span>
-            </div>
-            <p className="text-white font-bold text-xs lg:text-sm hidden sm:block">{today}</p>
-            <div className="text-right">
-              <p className="text-gray-500 text-xs uppercase tracking-wider">Resets in</p>
-              <p className="text-[#00d4ff] font-black text-sm tracking-widest">{countdown}</p>
-            </div>
-          </div>
-
-          {/* Controls row */}
-          <div className="py-2.5 flex items-center gap-2 flex-wrap">
-            {/* Stats */}
-            <span className="text-gray-500 text-xs">
-              <span className="text-white font-bold">{totalItems}</span> items
+      {/* ── Header ── */}
+      <header className="px-4 pt-10 pb-6 md:pt-14 md:pb-8 text-center">
+        <h1 className="font-display text-5xl md:text-7xl font-extrabold uppercase tracking-tight leading-none">
+          Item Shop
+        </h1>
+        <p className="mt-2 font-display text-lg md:text-xl font-bold uppercase tracking-wide text-[#00d4ff]">
+          {today}
+        </p>
+        {!loading && !error && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-display text-lg md:text-xl font-bold uppercase text-white/50">
+            <span className="flex items-center gap-1.5">
+              Total
+              <img src={VBUCK_ICON} alt="V-Bucks" className="w-4.5 h-4.5" />
+              <span className="text-white tabular-nums">{totalVbucks.toLocaleString()}</span>
             </span>
-            {newCount > 0 && (
+            <span className="hidden sm:block w-px h-5 bg-white/15" />
+            <span>Resets in <ResetCountdown /></span>
+          </div>
+        )}
+      </header>
+
+      {/* ── Controls (sticky under the navbar) ── */}
+      {!loading && !error && (
+        <div className="sticky top-14 z-50 bg-[#0e0f13]/95 backdrop-blur border-y border-white/6">
+          <div className="max-w-350 mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+
+            {/* Sections menu */}
+            <div className="relative" ref={sectionsMenuRef}>
               <button
-                onClick={() => setActiveFilter(activeFilter === 'new' ? 'all' : 'new')}
-                className={`font-bold text-xs px-2 py-1 rounded-full border transition-all ${
-                  activeFilter === 'new'
-                    ? 'bg-green-500 text-white border-green-500'
-                    : 'bg-green-500/15 text-green-400 border-green-500/30'
+                onClick={() => setSectionsOpen(v => !v)}
+                disabled={!showSections}
+                aria-expanded={sectionsOpen}
+                className={`rounded-lg px-3.5 py-2 font-display text-base font-bold uppercase tracking-wide transition-colors disabled:opacity-35 ${
+                  sectionsOpen ? 'bg-white text-black' : 'bg-white/6 text-white/80 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                ✦ {newCount} New
+                Sections
               </button>
-            )}
-            {leavingCount > 0 && (
-              <button
-                onClick={() => setActiveFilter(activeFilter === 'leaving' ? 'all' : 'leaving')}
-                className={`font-bold text-xs px-2 py-1 rounded-full border transition-all ${
-                  activeFilter === 'leaving'
-                    ? 'bg-red-500 text-white border-red-500'
-                    : 'bg-red-500/15 text-red-400 border-red-500/30'
-                }`}
-              >
-                ⏳ {leavingCount} Leaving
-              </button>
-            )}
-
-            <div className="flex-1" />
-
-            {/* FILTER — fixed position dropdown on mobile */}
-            <div className="relative" ref={filterRef}>
-              <button
-                onClick={() => setFilterOpen(v => !v)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                  filterOpen
-                    ? 'bg-white/15 border-white/30 text-white'
-                    : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h18M7 8h10M10 12h4" />
-                </svg>
-                FILTERS
-                {activeFilter !== 'all' && (
-                  <span className="bg-[#00d4ff] text-black text-xs px-1.5 py-0.5 rounded font-black">
-                    {activeLabel}
-                  </span>
-                )}
-                <svg className={`w-3 h-3 transition-transform ${filterOpen ? 'rotate-180' : ''}`}
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {filterOpen && (
-                <div
-                  className="fixed sm:absolute top-auto sm:top-full left-2 right-2 sm:left-auto sm:right-0 mt-2 z-50 rounded-2xl border border-white/10 shadow-2xl p-4"
-                  style={{
-                    background: 'rgba(15,18,30,0.98)',
-                    backdropFilter: 'blur(20px)',
-                    top: 'auto',
-                    maxHeight: '80vh',
-                    overflowY: 'auto',
-                    minWidth: '320px',  
-                  }}
-                >
-                  <button
-                    onClick={() => { setActiveFilter('all'); setFilterOpen(false) }}
-                    className={`flex items-center gap-2 w-full px-4 py-2.5 rounded-xl text-sm font-black mb-3 border-2 transition-all ${
-                      activeFilter === 'all'
-                        ? 'border-[#00d4ff] text-[#00d4ff] bg-[#00d4ff]/10'
-                        : 'border-white/10 text-white bg-white/5 hover:bg-white/10'
-                    }`}
-                  >
-                    ⚡ ALL
-                  </button>
-
-                  {FILTER_GROUPS.map(group => (
-                    <div key={group.label} className="mb-3">
-                      <p className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-2 px-1">
-                        {group.label}
-                      </p>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {group.filters.map(f => (
-                          <button
-                            key={f.value}
-                            onClick={() => { setActiveFilter(f.value); setFilterOpen(false) }}
-                            className={`px-2 py-2 rounded-xl text-xs font-bold text-left transition-all border ${
-                              activeFilter === f.value
-                                ? 'bg-[#00d4ff]/20 border-[#00d4ff] text-[#00d4ff]'
-                                : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+              {sectionsOpen && (
+                <div className="absolute left-0 top-full mt-2 w-72 max-h-[60vh] overflow-y-auto rounded-xl border border-white/10 bg-[#17181d] p-1.5 shadow-2xl shadow-black/60">
+                  {sections.map(s => (
+                    <button
+                      key={s.id}
+                      onClick={() => jumpTo(s.id)}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-display text-base font-bold uppercase tracking-wide transition-colors ${
+                        activeSection === s.id ? 'bg-white text-black' : 'text-white/75 hover:bg-white/6 hover:text-white'
+                      }`}
+                    >
+                      <span className="truncate">{s.name}</span>
+                      <span className={`ml-3 text-xs tabular-nums ${activeSection === s.id ? 'text-black/50' : 'text-white/35'}`}>
+                        {s.entries.length}
+                      </span>
+                    </button>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* SORT */}
-            <select
-              value={sortBy}
-              onChange={e => setSortBy(e.target.value as typeof sortBy)}
-              className="bg-white/5 border border-white/10 text-white text-xs font-bold rounded-xl px-3 py-2 outline-none cursor-pointer hover:bg-white/10"
-              style={{ colorScheme: 'dark' }}
+            {/* Tabs */}
+            <div className="order-last sm:order-0 w-full sm:w-auto flex justify-center gap-1.5 overflow-x-auto">
+              {TABS.map(t => {
+                const active = tab === t.value
+                return (
+                  <button
+                    key={t.value}
+                    onClick={() => changeTab(t.value)}
+                    className={`shrink-0 flex items-center rounded-lg px-3.5 py-2 text-sm font-bold transition-colors ${
+                      active ? 'bg-white text-black' : 'bg-white/6 text-white/75 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                    <Count n={tabEntries[t.value].length} active={active} />
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Filter button */}
+            <button
+              onClick={() => setFilterOpen(true)}
+              className={`flex items-center rounded-lg px-3.5 py-2 font-display text-base font-bold uppercase tracking-wide transition-colors ${
+                activeFilterCount
+                  ? 'bg-[#00d4ff] text-black'
+                  : 'bg-white/6 text-white/80 hover:bg-white/10 hover:text-white'
+              }`}
             >
-              <option value="default">↕ Sort</option>
-              <option value="price-asc">Price ↑</option>
-              <option value="price-desc">Price ↓</option>
-              <option value="name">A – Z</option>
-            </select>
+              Filter
+              {activeFilterCount > 0 && (
+                <span className="ml-1.5 rounded bg-black/20 px-1.5 text-xs tabular-nums">{activeFilterCount}</span>
+              )}
+            </button>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* BODY */}
-      <div className="flex flex-1 relative">
-
-        {/* EXPANDABLE DOT SIDEBAR — desktop only */}
-        {activeFilter === 'all' && grouped.length > 0 && (
-          <div
-            className="hidden lg:flex flex-col fixed left-0 top-1/2 -translate-y-1/2 overflow-hidden transition-all duration-300 ease-in-out rounded-r-2xl"
-            style={{
-              width: sidebarHover ? '180px' : '20px',
-              background: sidebarHover ? 'rgba(10,14,26,0.95)' : 'transparent',
-              backdropFilter: sidebarHover ? 'blur(20px)' : 'none',
-              borderTop:    sidebarHover ? '1px solid rgba(255,255,255,0.08)' : 'none',
-              borderRight:  sidebarHover ? '1px solid rgba(255,255,255,0.08)' : 'none',
-              borderBottom: sidebarHover ? '1px solid rgba(255,255,255,0.08)' : 'none',
-              borderLeft: 'none',
-              paddingTop: '12px',
-              paddingBottom: '12px',
-              zIndex: 9999,
-            }}
-            onMouseEnter={handleSidebarEnter}
-            onMouseLeave={handleSidebarLeave}
-          >
-            {grouped.map((group, i) => {
-              const accent   = ACCENTS[i % ACCENTS.length]
-              const isActive = activeSection === group.name
-              return (
-                <button
-                  key={group.name}
-                  onClick={() => scrollTo(group.name)}
-                  className="flex items-center gap-3 px-3 py-1.5 w-full text-left transition-all duration-200 hover:bg-white/5"
-                  title={group.name}
-                >
-                  <div
-                    className="shrink-0 rounded-full transition-all duration-300"
-                    style={{
-                      width: '8px', height: '8px',
-                      backgroundColor: isActive ? accent.dot : sidebarHover ? accent.dot : 'rgba(255,255,255,0.25)',
-                      boxShadow: isActive ? `0 0 8px ${accent.dot}` : 'none',
-                    }}
-                  />
-                  {sidebarHover && (
-                    <span className={`text-xs font-bold truncate whitespace-nowrap ${isActive ? accent.text : 'text-gray-400'}`}>
-                      {group.name}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
+      {/* ── Content ── */}
+      <main className="max-w-350 mx-auto px-4 py-8">
+        {loading && (
+          <div className="flex flex-col items-center justify-center h-80 gap-4">
+            <div className="w-10 h-10 rounded-full border-[3px] border-white/10 border-t-white animate-spin" />
+            <p className="font-display text-lg font-bold uppercase tracking-wide text-white/50">Loading the shop</p>
           </div>
         )}
 
-        {/* MAIN */}
-        <main className="flex-1 max-w-screen-2xl mx-auto w-full px-3 lg:px-8 py-6 lg:pl-10">
-          {loading && (
-            <div className="flex flex-col items-center justify-center h-96 gap-5">
-              <div className="relative w-16 h-16">
-                <div className="absolute inset-0 rounded-full border-4 border-[#00d4ff]/20" />
-                <div className="absolute inset-0 rounded-full border-4 border-t-[#00d4ff] animate-spin" />
-              </div>
-              <p className="text-white font-bold text-sm uppercase tracking-widest">Loading Item Shop</p>
-              <p className="text-gray-500 text-xs">Fetching today's items...</p>
+        {error && (
+          <div className="flex flex-col items-center justify-center h-80 gap-2 text-center">
+            <p className="font-display text-2xl font-extrabold uppercase">Couldn't load the shop</p>
+            <p className="text-white/50 text-sm">{error}. Try refreshing the page.</p>
+          </div>
+        )}
+
+        {!loading && !error && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
+            <p className="font-display text-2xl font-extrabold uppercase">Nothing matches</p>
+            <button
+              onClick={clearFilters}
+              className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-white/90"
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+
+        {/* Sections in shop order */}
+        {!loading && !error && showSections && sections.map(section => (
+          <section
+            key={section.id}
+            data-section={section.id}
+            ref={el => { sectionRefs.current[section.id] = el }}
+            className="mb-12 scroll-mt-44 sm:scroll-mt-36"
+          >
+            <div className="mb-4 flex items-baseline gap-3">
+              <h2 className="font-display text-3xl md:text-4xl font-extrabold uppercase tracking-tight leading-none">
+                {section.name}
+              </h2>
+              <span className="font-display text-lg font-bold text-white/35 tabular-nums">{section.entries.length}</span>
             </div>
-          )}
-
-          {error && (
-            <div className="flex flex-col items-center justify-center h-64 gap-3">
-              <p className="text-red-400 text-lg font-bold">Failed to load shop</p>
-              <p className="text-gray-500 text-sm">{error}</p>
+            <div className={GRID}>
+              {section.entries.map((entry: ShopEntry, i) => (
+                <ShopItemCard key={entry.offerId ?? `${section.id}-${i}`} entry={entry} now={now} />
+              ))}
             </div>
-          )}
+          </section>
+        ))}
 
-          {!loading && !error && grouped.map((group, groupIndex) => {
-            const accent = ACCENTS[groupIndex % ACCENTS.length]
-            return (
-              <div
-                key={group.name}
-                className="mb-10"
-                data-section={group.name}
-                ref={el => { sectionRefs.current[group.name] = el }}
-              >
-                <div className={`flex items-center gap-3 mb-4 pb-3 border-b ${accent.border} border-opacity-20`}>
-                  <div className="w-1 h-7 rounded-full shrink-0" style={{ backgroundColor: accent.dot }} />
-                  <h2 className={`text-lg lg:text-2xl font-black uppercase tracking-wider ${accent.text}`}>
-                    {group.name}
-                  </h2>
-                  <span className="bg-white/5 text-gray-500 text-xs font-bold px-2 py-0.5 rounded-full border border-white/10">
-                    {group.entries.length}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 lg:gap-3">
-                  {group.entries.map((entry, index) => (
-                    <ShopItemCard
-                      key={`${group.name}-${index}`}
-                      entry={entry}
-                    />
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </main>
-      </div>
+        {/* Flat list when sorted by price */}
+        {!loading && !error && !showSections && sortedFlat.length > 0 && (
+          <section>
+            <div className="mb-4 flex items-baseline gap-3">
+              <h2 className="font-display text-3xl md:text-4xl font-extrabold uppercase tracking-tight leading-none">
+                {SORT_OPTIONS.find(o => o.value === sortBy)?.label}
+              </h2>
+              <span className="font-display text-lg font-bold text-white/35 tabular-nums">{sortedFlat.length}</span>
+            </div>
+            <div className={GRID}>
+              {sortedFlat.map((entry, i) => (
+                <ShopItemCard key={entry.offerId ?? `flat-${i}`} entry={entry} now={now} />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
 
       {!loading && !error && (
-        <div className="border-t border-white/5 py-4 text-center shrink-0">
-          <p className="text-gray-600 text-xs">
-            Data provided by fortnite-api.com • Not affiliated with Epic Games
+        <footer className="border-t border-white/6 py-6 text-center">
+          <p className="text-white/30 text-xs">
+            Data provided by fortnite-api.com · Not affiliated with Epic Games
           </p>
-        </div>
+        </footer>
+      )}
+
+      {filterOpen && (
+        <FilterModal
+          typeCounts={typeCounts}
+          selected={types}
+          onToggle={toggleType}
+          sortBy={sortBy}
+          onSort={setSortBy}
+          resultCount={filtered.length}
+          onClear={clearFilters}
+          onClose={closeFilter}
+        />
       )}
     </div>
   )

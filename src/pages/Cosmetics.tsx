@@ -163,7 +163,7 @@ const CosmeticCard = ({ item, onClick }: { item: BRCosmetic; onClick: () => void
       <div className="relative aspect-square">
         {image
           ? <img src={image} alt={item.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
-          : <div className="w-full h-full flex items-center justify-center text-3xl">🎮</div>
+          : <div className="w-full h-full flex items-center justify-center text-white/40 text-xs font-bold uppercase tracking-widest">No image</div>
         }
       </div>
       <div className="relative bg-black/70 backdrop-blur-sm px-2 py-1.5">

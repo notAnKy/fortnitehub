@@ -1,17 +1,20 @@
 import { useState, useEffect } from 'react'
 import type { ShopEntry, ShopItem } from '../../types/fortnite'
 import ItemDetailModal from './ItemDetailModal'
-import { getRarityStyle } from '../../lib/rarity'
+import { formatTimeLeft, getEntryImage, getTileBackground } from '../../lib/shop'
 
 interface Props {
   entry: ShopEntry
   onClose: () => void
 }
 
+const VBUCK_ICON = 'https://fortnite-api.com/images/vbuck.png'
+
 const BundleModal = ({ entry, onClose }: Props) => {
   const [selectedItem, setSelectedItem] = useState<ShopItem | null>(null)
+  const [now] = useState(() => Date.now())
 
-  // ALL hooks must be before any early return
+  // All hooks must stay above the early return below.
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -23,86 +26,94 @@ const BundleModal = ({ entry, onClose }: Props) => {
     return () => window.removeEventListener('keydown', handleKey)
   }, [onClose, selectedItem])
 
-  const allBrItems = entry.brItems ?? []
-  const bundleName = entry.bundle?.name ?? 'Bundle'
-  const bundleInfo = entry.bundle?.info ?? ''
-  const bundleImage = entry.bundle?.image ?? null
+  const items = entry.brItems ?? []
+  const name = entry.bundle?.name ?? 'Bundle'
+  const info = entry.bundle?.info ?? ''
+  const image = getEntryImage(entry)
+  const timeLeft = formatTimeLeft(entry.outDate, now)
+  const discounted = entry.regularPrice > entry.finalPrice
 
-  // Early return is safe now — all hooks are above
   if (selectedItem) {
     return <ItemDetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />
   }
 
   return (
     <div
-      className="fixed inset-0 z-100 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-150 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
-        className="relative bg-[#0d1117] rounded-2xl overflow-hidden w-full max-w-2xl max-h-[90vh] flex flex-col border border-white/10 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={name}
+        className="relative w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#17181d] shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="relative bg-linear-to-r from-purple-900 to-blue-900 p-5 shrink-0">
+        {/* Header on the bundle's own tile colours */}
+        <div className="relative h-48 sm:h-60 shrink-0 overflow-hidden" style={{ background: getTileBackground(entry) }}>
+          {image && (
+            <img
+              src={image.src}
+              alt={name}
+              decoding="async"
+              className="absolute inset-0 w-full h-full object-cover"
+              style={{ objectPosition: image.isRender ? '50% 28%' : '50% 40%' }}
+            />
+          )}
+          <div className="absolute inset-0 bg-linear-to-t from-[#17181d] via-[#17181d]/30 to-transparent" />
           <button
             onClick={onClose}
-            className="absolute top-3 right-3 bg-black/40 text-white w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/60 text-lg font-bold"
+            aria-label="Close"
+            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/45 text-white text-2xl leading-none hover:bg-black/65"
           >
             ×
           </button>
-
-          <div className="flex gap-4 items-center">
-            {bundleImage && (
-              <img src={bundleImage} alt={bundleName} loading="lazy" decoding="async" className="w-20 h-20 object-cover rounded-xl border border-white/20" />
-            )}
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="bg-purple-500 text-white text-xs font-black px-2 py-0.5 rounded uppercase">Bundle</span>
-                {entry.banner?.value && (
-                  <span className="bg-yellow-400 text-black text-xs font-black px-2 py-0.5 rounded uppercase">{entry.banner.value}</span>
+          <div className="absolute inset-x-0 bottom-0 px-5 pb-4">
+            <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase leading-none text-white">{name}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-lg font-bold uppercase">
+              <span className="flex items-center gap-1.5 text-white">
+                <img src={VBUCK_ICON} alt="V-Bucks" className="w-4.5 h-4.5" />
+                {entry.finalPrice.toLocaleString()}
+                {discounted && (
+                  <span className="text-white/45 line-through text-base">{entry.regularPrice.toLocaleString()}</span>
                 )}
-              </div>
-              <h2 className="text-white font-black text-2xl uppercase">{bundleName}</h2>
-              {bundleInfo && <p className="text-gray-300 text-sm mt-1">{bundleInfo}</p>}
-              <div className="flex items-center gap-2 mt-2">
-                <img src="https://fortnite-api.com/images/vbuck.png" alt="vbucks" loading="lazy" decoding="async" className="w-5 h-5" />
-                <span className="text-yellow-400 font-black text-xl">{entry.finalPrice.toLocaleString()}</span>
-                {entry.regularPrice !== entry.finalPrice && (
-                  <span className="text-gray-400 line-through text-sm">{entry.regularPrice.toLocaleString()}</span>
-                )}
-              </div>
+              </span>
+              {timeLeft && <span className="text-white/55">Leaves in {timeLeft}</span>}
             </div>
           </div>
         </div>
 
-        {/* Items grid */}
-        <div className="overflow-y-auto p-4 flex-1">
-          <p className="text-gray-400 text-xs uppercase tracking-widest mb-3">
-            {allBrItems.length} items included — click any item to inspect
+        {/* Items */}
+        <div className="overflow-y-auto p-5 pt-3">
+          <p className="mb-3 text-sm text-white/50">
+            {info ? `${info} · ` : ''}{items.length} {items.length === 1 ? 'item' : 'items'} included
           </p>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-            {allBrItems.map((item, i) => {
-              const itemRarity = item?.rarity?.value ?? 'common'
-              const { gradient: itemGradient, borderSoft: itemBorder } = getRarityStyle(itemRarity)
-              const itemImg = item?.images?.featured ?? item?.images?.icon ?? item?.images?.smallIcon
-
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+            {items.map((item, i) => {
+              const img = item.images?.featured ?? item.images?.icon ?? item.images?.smallIcon
               return (
-                <div
-                  key={item?.id ?? `bundle-item-${i}`}
-                  className={`relative rounded-xl overflow-hidden border ${itemBorder} cursor-pointer hover:scale-105 transition-all duration-200 hover:shadow-lg`}
-                  onClick={() => item && setSelectedItem(item)}
+                <button
+                  key={item.id ?? i}
+                  type="button"
+                  onClick={() => setSelectedItem(item)}
+                  className="group overflow-hidden rounded-xl bg-white/5 text-left outline-none ring-[#00d4ff] hover:bg-white/8 focus-visible:ring-2"
                 >
-                  <div className={`absolute inset-0 bg-linear-to-b ${itemGradient} opacity-75`} />
-                  <div className="relative aspect-square">
-                    {itemImg && (
-                      <img src={itemImg} alt={item?.name ?? ''} className="w-full h-full object-cover" loading="lazy" decoding="async" />
+                  <div className="aspect-square overflow-hidden">
+                    {img && (
+                      <img
+                        src={img}
+                        alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+                      />
                     )}
                   </div>
-                  <div className="relative bg-black/70 px-2 py-1.5">
-                    <p className="text-white text-xs font-bold truncate">{item?.name ?? ''}</p>
-                    <p className="text-gray-400 text-xs capitalize">{item?.type?.displayValue ?? ''}</p>
+                  <div className="px-2.5 py-2">
+                    <p className="font-display text-base font-extrabold uppercase leading-tight text-white truncate">{item.name}</p>
+                    <p className="text-xs text-white/45 truncate">{item.type?.displayValue}</p>
                   </div>
-                </div>
+                </button>
               )
             })}
           </div>

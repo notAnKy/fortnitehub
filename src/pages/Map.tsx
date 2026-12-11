@@ -169,10 +169,7 @@ const Map = () => {
         {/* Show Labels toggle */}
         <div className="px-4 py-3 border-b border-white/5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span>🗺️</span>
-              <span className="text-sm font-bold">Show Labels</span>
-            </div>
+            <span className="text-sm font-bold">Show Labels</span>
             <button
               onClick={() => setShowImg(v => v === 'pois' ? 'blank' : 'pois')}
               className={`relative w-11 h-6 rounded-full transition-colors duration-300 ${
@@ -261,14 +258,14 @@ const Map = () => {
             className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-white/20 text-white"
             style={{ background: 'rgba(8,11,20,0.85)', backdropFilter: 'blur(10px)' }}
           >
-            📍 Locations
+            Locations
           </button>
           <button
             onClick={() => setShowImg(v => v === 'pois' ? 'blank' : 'pois')}
             className="px-3 py-2 rounded-xl text-xs font-bold border border-white/20 text-white"
             style={{ background: 'rgba(8,11,20,0.85)', backdropFilter: 'blur(10px)' }}
           >
-            {showImg === 'pois' ? '🏷️ Labels On' : '🏷️ Labels Off'}
+            {showImg === 'pois' ? 'Labels On' : 'Labels Off'}
           </button>
         </div>
 
@@ -352,7 +349,7 @@ const Map = () => {
             className="absolute bottom-5 left-5 px-3 py-1.5 rounded-lg text-xs border border-white/10 hidden sm:block"
             style={{ background: 'rgba(8,11,20,0.8)', color: '#6b7280', zIndex: 40 }}
           >
-            🖱 Scroll to zoom · Drag to pan
+            Scroll to zoom · Drag to pan
           </div>
         )}
 
@@ -362,7 +359,7 @@ const Map = () => {
             className="absolute bottom-5 left-5 px-3 py-1.5 rounded-lg text-xs border border-white/10 sm:hidden"
             style={{ background: 'rgba(8,11,20,0.8)', color: '#6b7280', zIndex: 40 }}
           >
-            👌 Pinch to zoom · Drag to pan
+            Pinch to zoom · Drag to pan
           </div>
         )}
       </div>

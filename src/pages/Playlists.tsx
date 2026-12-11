@@ -71,17 +71,17 @@ const Badge = ({ label, color, bg, border }: BadgeProps) => (
 const getBadges = (p: Playlist): BadgeProps[] => {
   const badges: BadgeProps[] = []
   if (p.isTournament)
-    badges.push({ label: '🏆 Tournament', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.4)' })
+    badges.push({ label: 'Tournament', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.4)' })
   if (p.isLimitedTimeMode)
-    badges.push({ label: '⏳ LTM', color: '#ec4899', bg: 'rgba(236,72,153,0.15)', border: 'rgba(236,72,153,0.4)' })
+    badges.push({ label: 'LTM', color: '#ec4899', bg: 'rgba(236,72,153,0.15)', border: 'rgba(236,72,153,0.4)' })
   if (p.isLargeTeamGame)
-    badges.push({ label: '👥 Large Team', color: '#8b5cf6', bg: 'rgba(139,92,246,0.15)', border: 'rgba(139,92,246,0.4)' })
+    badges.push({ label: 'Large Team', color: '#8b5cf6', bg: 'rgba(139,92,246,0.15)', border: 'rgba(139,92,246,0.4)' })
   if (isZeroBuild(p))
-    badges.push({ label: '🚫 Zero Build', color: '#06b6d4', bg: 'rgba(6,182,212,0.15)', border: 'rgba(6,182,212,0.4)' })
+    badges.push({ label: 'Zero Build', color: '#06b6d4', bg: 'rgba(6,182,212,0.15)', border: 'rgba(6,182,212,0.4)' })
   if (p.isDefault)
-    badges.push({ label: '✓ Default', color: '#22c55e', bg: 'rgba(34,197,94,0.15)', border: 'rgba(34,197,94,0.4)' })
+    badges.push({ label: 'Default', color: '#22c55e', bg: 'rgba(34,197,94,0.15)', border: 'rgba(34,197,94,0.4)' })
   if (p.accumulateToProfileStats)
-    badges.push({ label: '📊 Stats', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)', border: 'rgba(59,130,246,0.4)' })
+    badges.push({ label: 'Stats', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)', border: 'rgba(59,130,246,0.4)' })
   return badges
 }
 
@@ -120,14 +120,13 @@ const PlaylistCard = ({ playlist, onClick }: CardProps) => {
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
-          /* Nice fallback with gradient + icon */
+          /* Fallback: gradient + team label */
           <div
             className="w-full h-full flex flex-col items-center justify-center gap-2"
             style={{
               background: `linear-gradient(135deg, ${accent}20, #0d1117)`,
             }}
           >
-            <span className="text-5xl">🎮</span>
             <span
               className="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full"
               style={{ background: `${accent}30`, color: accent }}
@@ -163,7 +162,7 @@ const PlaylistCard = ({ playlist, onClick }: CardProps) => {
 
         {/* Player info */}
         <div className="flex items-center gap-3 text-xs text-gray-500 mb-3">
-          <span style={{ color: accent }}>👤 {teamLabel}</span>
+          <span style={{ color: accent }}>{teamLabel}</span>
           <span>Max {playlist.maxPlayers} players</span>
         </div>
 
@@ -222,11 +221,9 @@ const PlaylistModal = ({ playlist, onClose }: ModalProps) => {
             <img src={image} alt={playlist.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
           ) : (
             <div
-              className="w-full h-full flex items-center justify-center text-6xl"
+              className="w-full h-full"
               style={{ background: `linear-gradient(135deg, ${accent}30, #0d1117)` }}
-            >
-              🎮
-            </div>
+            />
           )}
           <div className="absolute inset-0 bg-linear-to-t from-[#0d1117] via-[#0d1117]/20 to-transparent" />
         </div>
@@ -489,7 +486,6 @@ const Playlists = () => {
 
         {!loading && !error && filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center h-48 gap-3">
-            <div className="text-5xl">🎮</div>
             <p className="text-gray-500">No playlists found</p>
             <button
               onClick={() => { setSearch(''); setFilter('all') }}
