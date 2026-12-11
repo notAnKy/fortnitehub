@@ -96,7 +96,7 @@ const BundleModal = ({ entry, onClose }: Props) => {
                   key={item.id ?? i}
                   type="button"
                   onClick={() => setSelectedItem(item)}
-                  className="group overflow-hidden rounded-xl bg-white/5 text-left outline-none ring-[#00d4ff] hover:bg-white/8 focus-visible:ring-2"
+                  className="group overflow-hidden rounded-xl bg-white/5 text-left outline-2 outline-transparent transition-[outline-color] duration-150 hover:bg-white/8 hover:outline-white focus-visible:outline-white"
                 >
                   <div className="aspect-square overflow-hidden">
                     {img && (

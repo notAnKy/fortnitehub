@@ -56,7 +56,7 @@ const ShopItemCard = ({ entry, now }: Props) => {
         type="button"
         onClick={open}
         disabled={!clickable}
-        className={`group relative overflow-hidden rounded-xl text-left outline-none ring-[#00d4ff] focus-visible:ring-2 disabled:cursor-default ${
+        className={`group relative overflow-hidden rounded-xl text-left outline-3 outline-transparent transition-[outline-color] duration-150 enabled:hover:outline-white focus-visible:outline-white disabled:cursor-default ${
           isWide ? 'col-span-2 aspect-8/5' : 'aspect-4/5'
         }`}
         style={{ background: getTileBackground(entry) }}
