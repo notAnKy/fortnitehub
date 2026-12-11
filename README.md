@@ -1,207 +1,194 @@
-# 🎮 FNHub — Fortnite Companion App
+# FNHub — Fortnite Companion App
 
-> A full-featured Fortnite companion web application built with **React**, **TypeScript**, and **Tailwind CSS**. Browse the live Item Shop, explore the Battle Royale map, search cosmetics, look up player stats, read the latest news, and discover all game modes — all in one place.
+A clean, fast Fortnite companion site built with **React**, **TypeScript** and **Tailwind CSS**. Browse today's Item Shop in the in-game order, search more than 20,000 cosmetics, explore the Battle Royale map, look up player stats, read the latest news and find every game mode.
 
-🌐 **Live Site:** [fortnitehub.vercel.app](https://fortnitehub.vercel.app)
+**Live site:** [fortnitehub.vercel.app](https://fortnitehub.vercel.app)
 
 ![FNHub Item Shop](./screenshots/item-shop.png)
 
 ---
 
-## 🚀 Features
+## Features
 
-### 🛒 Item Shop
-- Live daily item shop updated automatically at midnight UTC
-- **Live countdown timer** showing when the shop resets
-- Items grouped by **layout sections** (collabs, featured, daily, etc.) matching the in-game order
-- **Filter dropdown** grouped by category — Battle Royale, Rocket Racing, Festival, LEGO
-- Quick filter buttons for **New Today** and **Leaving Soon**
-- Sort by Default, Price ↑, Price ↓, or A–Z
-- **Expandable dot sidebar** on desktop — hover to see section names and click to jump
-- Click any item to open a **detail modal** with description, rarity, set info, introduction chapter, LEGO & Fall Guys alternate versions
-- Click any bundle to see all items inside with individual item inspection
-- Supports all item types: Outfits, Pickaxes, Back Blings, Gliders, Emotes, Wraps, Jam Tracks, Instruments, Cars, LEGO Kits
+### Item Shop
+- Today's shop in the **same section order as the game** (uses the shop's `layout.rank`)
+- Cards use each offer's **real in-game tile colours** and the game's own shop art; bundles marked as wide show as wide banners
+- Tabs for **All**, **New** and **Leaving Soon**, plus a **Filter** window: tick item types (with counts) and sort by shop order or price
+- Countdown to the daily reset (00:00 UTC) and time left on every item
+- Item window with description, set, series, release date, price and time left, and round buttons to switch to the **LEGO** or **Fall Guys** version
+- Bundle window showing every item inside
+- Duplicate "virtual" offers from the API are hidden, so counts match the real shop
 
-![Map Page](./screenshots/map.png)
+### Cosmetics
+![Cosmetics](./screenshots/cosmetics.png)
 
----
+- **20,000+ cosmetics** from `/v2/cosmetics`: outfits, emotes, pickaxes, back blings, gliders, kicks, wraps, **Jam Tracks**, **instruments**, **cars** and **LEGO kits**
+- Ordered like fortnite.gg: newest first, grouped by set, **outfit first** and then the rest of its set
+- Search by name, set or Jam Track artist; category bar whose counts follow your search
+- Filter window for rarity / series, chapter introduced and sort order
+- Detail window with **styles** (click to preview), LEGO / Fall Guys versions, unlock requirements and a YouTube preview link
+- Jam Tracks show artist, year, BPM, length and difficulty bars
+- Loads the latest additions first, then the full library in the background; infinite scroll
 
-### 🗺️ Battle Royale Map
-- Full interactive map powered by the Fortnite API
-- **Scroll to zoom** (very smooth, slow zoom) and **drag to pan**
-- Zoom controls built into the map corner (like Google Maps)
-- Toggle between **Named** (with location labels) and **Blank** map versions
-- Searchable **location list sidebar** with 47 named POIs
-- Hover any location in the list to highlight it
-- Ocean-colored background matching the map image
+### Battle Royale Map
+![Map](./screenshots/map.png)
 
-![Cosmetics Page](./screenshots/cosmetics.png)
+- Full-screen map with smooth zoom (scroll, double-click, pinch) and drag to move
+- Labels drawn by the site from the API's location data, so they are clickable and searchable
+- Layers: **Locations**, **Landmarks** (appear as you zoom in) and the **A–J / 1–10 grid**
+- Search with instant results; clicking a place shows its grid square and height
+- **Measure** the distance between two points, and drop numbered **pins** to plan a route (saved in your browser)
+- Live readout of the grid square and nearest location under the cursor
 
----
+### Player Stats
+![Stats](./screenshots/stats.png)
 
-### 👗 Cosmetics Browser
-- Browse **15,000+ Battle Royale cosmetics**
-- **Newly Added** section at the top highlighting the latest cosmetics
-- Filter by type: Outfits, Back Blings, Pickaxes, Gliders, Emotes, Wraps, Sprays, Music, Loading Screens, Contrails, Toys
-- **Infinite scroll** — loads 60 items at a time automatically
-- Search by name or description
-- Click any cosmetic to view a **detail modal** with full info: rarity, set, introduction season/chapter, shop history count, and alternate LEGO/Fall Guys versions
+- Search any player; Epic Games, PlayStation and Xbox are checked at the same time
+- **Lifetime** or **This season**, split by input (keyboard & mouse, controller, touch)
+- Headline numbers (wins, kills, K/D, matches) plus a per-mode table (Solo, Duo, Squad, LTM)
+- Clear messages for a missing player, no matches this season, or private stats
+- Shareable links such as `/stats?name=Ninja&time=season`
 
-![Stats Page](./screenshots/stats.png)
+### News
+![News](./screenshots/news.png)
 
----
+- Top story, a grid of other news, and Save the World announcements
+- Tabs only for sections that currently have news
+- Article window with the full text, the embedded video when there is one, and a link to fortnite.com
 
-### 📊 Player Stats
-- Search any Fortnite player by username
-- **Automatically searches Epic Games, PlayStation and Xbox** simultaneously — no need to select platform
-- Shows which platform the player was found on
-- Toggle between **Lifetime** and **Season** stats
-- Switch between input types: All, Keyboard/Mouse, Controller, Touch
-- **Hero stat cards** for Wins, Kills, K/D Ratio, and Matches with color-coded performance indicators
-- Full **per-mode breakdown**: Solo, Duo, Squad, LTM
-- All stats displayed: Score, Score/Match, Kills/Min, Players Outlived, Top placements, Time Played
+### Game Modes
+![Game Modes](./screenshots/playlists.png)
 
-![News Page](./screenshots/news.png)
-
----
-
-### 📰 Fortnite News
-- Latest news across all three Fortnite game modes
-- **3 tabs**: Battle Royale, Save the World, Creative — each with its own accent color
-- Full-width **section banner image** per tab
-- News cards with hover zoom, video badge indicators, and tab title labels
-- Click any card to open a **detail modal** with full body text, embedded YouTube video (if available), and a link to the official website
-- Announcements section for in-game messages
-
-![Playlists Page](./screenshots/playlists.png)
+- `/v1/playlists` returns 900+ raw playlists from the game files; FNHub hides test and placeholder modes and merges copies into **~100 real modes**
+- Grouped the way players know them: Battle Royale, Reload, Blitz Royale, Fortnite OG, Ranked & Tournaments, Limited Time, Rocket Racing, Festival, LEGO Fortnite, Party Royale
+- Search, filter by group and by **Build / Zero Build**, and a detail window with team size, player count and first-seen date
 
 ---
 
-### 🎮 Game Modes (Playlists)
-- Browse all available Fortnite game modes/playlists
-- **Deduplicated** — shows one card per unique mode name
-- Filter by: Default, Tournaments, LTM, Large Team, Zero Build
-- Search by name, description, or game type
-- Color-coded by team size: Solo (blue), Duo (purple), Trio (orange), Squad (green)
-- Each card shows team label, max players, and mode badges
-- Click any mode to view a **full detail modal**: player/team limits, mode flags, gameplay tags, and added date
-- Live filter counts shown on each filter pill
-
----
-
-## 🛠️ Tech Stack
+## Tech stack
 
 | Technology | Purpose |
 |---|---|
-| **React 19** | UI framework |
-| **TypeScript** | Type safety |
-| **Vite** | Build tool & dev server |
+| **React 19** + **TypeScript** | UI |
+| **Vite 8** | Build tool and dev server |
 | **Tailwind CSS v4** | Styling |
-| **React Router v7** | Client-side routing |
-| **fortnite-api.com** | Data source |
+| **React Router 7** | Client-side routing |
+| **Barlow Condensed** (via Fontsource) | Display font, bundled with the site |
+| **Vercel** | Hosting, serverless API proxy, CDN caching, Analytics and Speed Insights |
+| **[fortnite-api.com](https://fortnite-api.com)** | Data source |
 
 ---
 
-## 📦 Getting Started
+## How it works
+
+```
+Browser ──► /api/proxy?path=v2/shop ──► Vercel function (api/proxy.ts) ──► fortnite-api.com
+                     ▲                              │
+                     └──── cached on Vercel's CDN ◄─┘
+```
+
+- **API key stays on the server.** The browser only talks to `/api/proxy`. The proxy adds `FORTNITE_API_KEY`, only allows the endpoints and query parameters the site uses, and passes the JSON through untouched.
+- **CDN caching.** Successful responses are cached by Vercel's CDN, so most visitors never wait on the API:
+
+  | Endpoint | Cached for |
+  |---|---|
+  | Shop | until the next 00:00 UTC reset |
+  | Cosmetics, map, playlists | 1 hour |
+  | New cosmetics, news | 15 minutes |
+  | Player stats | 5 minutes per player |
+  | Errors (e.g. player not found) | never |
+
+- **Data logic lives in `src/lib/`**, separate from the pages: shop ordering and tiles, cosmetics normalising and set-grouped sorting, playlist clean-up, map coordinates, rarity colours.
+
+---
+
+## Getting started
 
 ### Prerequisites
 - Node.js 18+
-- A free API key from [dash.fortnite-api.com](https://dash.fortnite-api.com)
+- A free API key from [dash.fortnite-api.com](https://dash.fortnite-api.com) (log in with Discord). It is only needed for player stats; everything else works without one.
 
-### Installation
+### Install
 
 ```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/fortnitehub.git
+git clone https://github.com/notAnKy/fortnitehub.git
 cd fortnitehub
-
-# Install dependencies
 npm install
-
-# Create environment file
-cp .env.example .env
-# Add your API key to .env:
-# FORTNITE_API_KEY=your_api_key_here
-
-# Start the development server
-npm run dev
+cp .env.example .env   # then add your key: FORTNITE_API_KEY=your_api_key_here
 ```
 
-### Environment Variables
+### Run locally
 
-Create a `.env` file in the root directory:
-
-```env
-FORTNITE_API_KEY=your_api_key_here
-```
-
-Get your free API key at [dash.fortnite-api.com](https://dash.fortnite-api.com) by logging in with Discord.
-
-### Build for Production
+The pages fetch data through the `/api/proxy` serverless function, which plain `npm run dev` (Vite) does not run. Use the Vercel CLI so the function runs too:
 
 ```bash
-npm run build
+npm i -g vercel
+vercel login
+vercel link     # once, to link the folder to your Vercel project
+vercel dev
 ```
+
+### Build
+
+```bash
+npm run build   # type-check and build to dist/
+npm run lint
+```
+
+### Deploy
+
+Push to the GitHub repository connected to Vercel, and set `FORTNITE_API_KEY` in the Vercel project's environment variables.
 
 ---
 
-## 📁 Project Structure
+## Project structure
 
 ```
+api/
+└── proxy.ts                     # Serverless proxy: allow-list, API key, CDN caching
 src/
-├── api/
-│   └── fortniteApi.ts          # All API functions & TypeScript interfaces
+├── api/fortniteApi.ts           # Fetch functions for each endpoint
 ├── components/
-│   ├── layout/
-│   │   └── Navbar.tsx          # Navigation bar
-│   └── shop/
-│       ├── ShopItem.tsx        # Item shop card component
-│       ├── BundleModal.tsx     # Bundle expansion modal
-│       └── ItemDetailModal.tsx # Item detail modal
-├── hooks/
-│   └── useItemShop.ts          # Custom hook for item shop data
-├── pages/
-│   ├── Shop.tsx                # Item Shop page
-│   ├── Map.tsx                 # Battle Royale Map page
-│   ├── Cosmetics.tsx           # Cosmetics Browser page
-│   ├── Stats.tsx               # Player Stats page
-│   ├── News.tsx                # Fortnite News page
-│   └── Playlists.tsx           # Game Modes page
-├── types/
-│   └── fortnite.ts             # TypeScript type definitions
-├── App.tsx                     # Root component with routing
-└── main.tsx                    # Entry point
+│   ├── layout/Navbar.tsx
+│   ├── shop/                    # Shop card, item window, bundle window
+│   ├── cosmetics/               # Cosmetic card and detail window
+│   └── ui/                      # Shared filter window, LEGO/Fall Guys switch
+├── hooks/                       # useItemShop, useEscape
+├── lib/
+│   ├── shop.ts                  # Shop order, tile colours and images, time left
+│   ├── cosmetics.ts             # All cosmetic types in one shape, set-grouped sort
+│   ├── playlists.ts             # Turns raw playlists into clean game modes
+│   ├── map.ts                   # Game coordinates → map, grid, distances
+│   └── rarity.ts                # Rarity and series colours
+├── pages/                       # Shop, Cosmetics, Map, Stats, News, Playlists, NotFound
+├── types/fortnite.ts            # API types
+├── App.tsx                      # Routes
+└── main.tsx                     # Entry point
 ```
 
 ---
 
-## 🌐 API Endpoints Used
+## API endpoints used
 
-| Endpoint | Purpose |
+| Endpoint | Used for |
 |---|---|
-| `GET /v2/shop` | Live item shop |
-| `GET /v1/map` | Battle Royale map & POIs |
+| `GET /v2/shop` | Item Shop |
 | `GET /v2/cosmetics` | All cosmetics (BR, Jam Tracks, instruments, cars, LEGO kits) |
-| `GET /v2/cosmetics/new` | Newly added cosmetics |
-| `GET /v2/stats/br/v2` | Player stats |
-| `GET /v2/news` | Game news |
+| `GET /v2/cosmetics/new` | Latest additions (loaded first, and the NEW labels) |
+| `GET /v1/map` | Map image and locations |
+| `GET /v2/stats/br/v2` | Player stats (needs the API key) |
+| `GET /v2/news` | News |
 | `GET /v1/playlists` | Game modes |
 
-All data is provided by **[fortnite-api.com](https://fortnite-api.com)** — a free, community-maintained Fortnite REST API.
+---
+
+## Maintenance notes
+
+- **Map labels after a new season.** `/v1/map` gives locations in game coordinates. The three numbers at the top of [`src/lib/map.ts`](src/lib/map.ts) convert them to positions on the map image; they were measured against fortnite-api's labelled map. If a new map makes the labels look shifted, those numbers need re-measuring.
+- **Game modes.** New internal game types or test-playlist names may need adding to the lists in [`src/lib/playlists.ts`](src/lib/playlists.ts).
 
 ---
 
-## ⚠️ Disclaimer
+## Disclaimer
 
-FNHub is a fan-made project and is **not affiliated with, endorsed by, or connected to Epic Games** in any way. Fortnite and all related assets are trademarks of Epic Games, Inc. This project is for educational and portfolio purposes only.
-
----
-
-
-
----
-
-<div align="center">
-  <p>Built with ❤️ using React + TypeScript + Tailwind CSS</p>
-  <p>Data powered by <a href="https://fortnite-api.com">fortnite-api.com</a></p>
-</div>
+FNHub is a fan-made project and is **not affiliated with, endorsed by, or connected to Epic Games**. Fortnite and all related assets are trademarks of Epic Games, Inc. Data is provided by [fortnite-api.com](https://fortnite-api.com), a community-run, unofficial API. This project is for educational and portfolio purposes.
