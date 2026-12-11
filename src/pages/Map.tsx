@@ -106,7 +106,7 @@ const MapPage = () => {
 
   useEffect(() => {
     getMap()
-      .then(d => setData(d as MapData))
+      .then(setData)
       .catch(() => setError('Failed to load the map'))
   }, [])
 

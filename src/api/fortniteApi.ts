@@ -4,7 +4,18 @@ import type {
   NewsData,
   PlayerStats,
   Playlist,
+  ShopEntry,
 } from '../types/fortnite'
+import type { MapData } from '../lib/map'
+
+// Every fortnite-api response (and every proxy error) has this outer shape.
+// `data` is left as unknown here; each function below says what it contains.
+interface ApiResponse {
+  status?: number
+  data?: unknown
+  error?: string
+  message?: string
+}
 
 const buildUrl = (
   path: string,
@@ -31,7 +42,7 @@ const fetchFN = async (
 
   const res = await fetch(url)
 
-  let data: any
+  let data: ApiResponse
 
   try {
     data = await res.json()
@@ -52,12 +63,12 @@ const fetchFN = async (
 
 export const getItemShop = async () => {
   const data = await fetchFN('v2/shop')
-  return data.data
+  return data.data as { hash: string; date: string; entries?: ShopEntry[] }
 }
 
 export const getMap = async () => {
   const data = await fetchFN('v1/map')
-  return data.data
+  return data.data as MapData
 }
 
 export const getNewCosmetics = async () => {
