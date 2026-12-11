@@ -1,513 +1,268 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { getPlaylists } from '../api/fortniteApi'
-import type { Playlist } from '../types/fortnite'
+import { useEscape } from '../hooks/useEscape'
+import { GROUPS, buildGameModes } from '../lib/playlists'
+import type { GameMode } from '../lib/playlists'
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-const isZeroBuild = (p: Playlist) =>
-  p.gameplayTags?.some(t => t.toLowerCase().includes('zerobuild') || t.toLowerCase().includes('zero_build'))
+type BuildFilter = 'any' | 'build' | 'zerobuild'
 
-const getTeamLabel = (p: Playlist): string => {
-  const size = p.maxSquadSize
-  if (size === 1) return 'Solo'
-  if (size === 2) return 'Duo'
-  if (size === 3) return 'Trio'
-  if (size >= 4 && !p.isLargeTeamGame) return 'Squad'
-  if (p.isLargeTeamGame) return 'Large Team'
-  return `${size}v${size}`
-}
+const CONTAINER = 'max-w-370 mx-auto px-4 sm:px-8 lg:px-14'
+const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 md:gap-3'
 
-// Deduplicate by name — keep the one with an image if possible
-const deduplicateByName = (playlists: Playlist[]): Playlist[] => {
-  const map = new Map<string, Playlist>()
-  for (const p of playlists) {
-    const key = p.name?.trim().toLowerCase()
-    if (!key) continue
-    const existing = map.get(key)
-    if (!existing) {
-      map.set(key, p)
-    } else {
-      // Prefer the one with a showcase image
-      const hasImg = p.images?.showcase || p.images?.missionIcon
-      const existingHasImg = existing.images?.showcase || existing.images?.missionIcon
-      if (hasImg && !existingHasImg) map.set(key, p)
-    }
-  }
-  return Array.from(map.values())
-}
-
-const cleanGameType = (gt?: string): string => {
-  if (!gt) return ''
-  // Remove EFortGameType:: prefix and split camelCase
-  const clean = gt.replace(/^EFortGameType::/, '').replace(/([A-Z])/g, ' $1').trim()
-  return clean
-}
-
-const FILTERS = [
-  { label: 'All',         value: 'all'        },
-  { label: 'Default',     value: 'default'    },
-  { label: 'Tournaments', value: 'tournament' },
-  { label: 'LTM',         value: 'ltm'        },
-  { label: 'Large Team',  value: 'largeteam'  },
-  { label: 'Zero Build',  value: 'zerobuild'  },
+const BUILD_OPTIONS: { value: BuildFilter; label: string }[] = [
+  { value: 'any',       label: 'Any'        },
+  { value: 'build',     label: 'Build'      },
+  { value: 'zerobuild', label: 'Zero Build' },
 ]
 
-// ── Badge ──────────────────────────────────────────────────────────────────────
-interface BadgeProps {
-  label: string
-  color: string
-  bg: string
-  border: string
-}
+const shortDate = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : undefined
 
-const Badge = ({ label, color, bg, border }: BadgeProps) => (
-  <span
-    className="text-xs font-black px-2 py-0.5 rounded-full border whitespace-nowrap"
-    style={{ color, background: bg, borderColor: border }}
+const tagsFor = (m: GameMode) =>
+  [
+    m.zeroBuild && 'Zero Build',
+    m.ranked && 'Ranked',
+    m.tournament && 'Tournament',
+    m.limitedTime && 'Limited time',
+  ].filter((t): t is string => !!t)
+
+// ── Pieces ───────────────────────────────────────────────────────────────────
+
+const Pill = ({ label, count, active, onClick }: { label: string; count?: number; active: boolean; onClick: () => void }) => (
+  <button
+    onClick={onClick}
+    className={`shrink-0 flex items-center rounded-lg px-3 py-1.5 text-sm font-bold transition-colors ${
+      active ? 'bg-white text-black' : 'bg-white/6 text-white/75 hover:bg-white/10 hover:text-white'
+    }`}
   >
     {label}
-  </span>
+    {count !== undefined && (
+      <span className={`ml-1.5 text-xs tabular-nums ${active ? 'text-black/50' : 'text-white/35'}`}>{count}</span>
+    )}
+  </button>
 )
 
-const getBadges = (p: Playlist): BadgeProps[] => {
-  const badges: BadgeProps[] = []
-  if (p.isTournament)
-    badges.push({ label: 'Tournament', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.4)' })
-  if (p.isLimitedTimeMode)
-    badges.push({ label: 'LTM', color: '#ec4899', bg: 'rgba(236,72,153,0.15)', border: 'rgba(236,72,153,0.4)' })
-  if (p.isLargeTeamGame)
-    badges.push({ label: 'Large Team', color: '#8b5cf6', bg: 'rgba(139,92,246,0.15)', border: 'rgba(139,92,246,0.4)' })
-  if (isZeroBuild(p))
-    badges.push({ label: 'Zero Build', color: '#06b6d4', bg: 'rgba(6,182,212,0.15)', border: 'rgba(6,182,212,0.4)' })
-  if (p.isDefault)
-    badges.push({ label: 'Default', color: '#22c55e', bg: 'rgba(34,197,94,0.15)', border: 'rgba(34,197,94,0.4)' })
-  if (p.accumulateToProfileStats)
-    badges.push({ label: 'Stats', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)', border: 'rgba(59,130,246,0.4)' })
-  return badges
-}
-
-// Team size → accent color
-const teamColor = (p: Playlist): string => {
-  const size = p.maxSquadSize
-  if (size === 1) return '#3b82f6'
-  if (size === 2) return '#8b5cf6'
-  if (size === 3) return '#f97316'
-  if (size >= 4) return '#22c55e'
-  return '#6b7280'
-}
-
-// ── Playlist Card ──────────────────────────────────────────────────────────────
-interface CardProps { playlist: Playlist; onClick: () => void }
-
-const PlaylistCard = ({ playlist, onClick }: CardProps) => {
-  const badges    = getBadges(playlist)
-  const teamLabel = getTeamLabel(playlist)
-  const image     = playlist.images?.showcase || playlist.images?.missionIcon
-  const accent    = teamColor(playlist)
-
+const ModeCard = ({ mode, onOpen }: { mode: GameMode; onOpen: () => void }) => {
+  const tags = tagsFor(mode)
   return (
-    <div
-      onClick={onClick}
-      className="group relative rounded-2xl overflow-hidden border border-white/10 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl"
-      style={{ background: 'rgba(255,255,255,0.03)' }}
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex flex-col rounded-xl border border-white/6 bg-[#17181d] p-4 text-left outline-3 outline-transparent transition-[outline-color] duration-150 hover:outline-white focus-visible:outline-white"
     >
-      {/* Image area */}
-      <div className="relative overflow-hidden" style={{ aspectRatio: '16/9' }}>
-        {image ? (
-          <img
-            src={image}
-            alt={playlist.name}
-            loading="lazy" decoding="async"
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          /* Fallback: gradient + team label */
-          <div
-            className="w-full h-full flex flex-col items-center justify-center gap-2"
-            style={{
-              background: `linear-gradient(135deg, ${accent}20, #0d1117)`,
-            }}
-          >
-            <span
-              className="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full"
-              style={{ background: `${accent}30`, color: accent }}
-            >
-              {teamLabel}
-            </span>
-          </div>
-        )}
-        <div className="absolute inset-0 bg-linear-to-t from-black/70 via-transparent to-transparent" />
-
-        {/* Team label top right */}
-        <div
-          className="absolute top-2 right-2 text-white text-xs font-black px-2.5 py-1 rounded-full border border-white/20"
-          style={{ background: `${accent}40`, backdropFilter: 'blur(6px)' }}
-        >
-          {teamLabel}
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="p-4">
-        <h3 className="text-white font-black text-sm uppercase tracking-wide leading-tight mb-1 truncate">
-          {playlist.name}
-        </h3>
-        {playlist.subName && (
-          <p className="text-gray-500 text-xs mb-2 truncate">{playlist.subName}</p>
-        )}
-        {playlist.description && (
-          <p className="text-gray-500 text-xs leading-relaxed line-clamp-2 mb-3">
-            {playlist.description}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-sm font-bold uppercase tracking-wide text-white/45">
+            {mode.teamLabel} · {mode.maxPlayers} players
           </p>
-        )}
-
-        {/* Player info */}
-        <div className="flex items-center gap-3 text-xs text-gray-500 mb-3">
-          <span style={{ color: accent }}>{teamLabel}</span>
-          <span>Max {playlist.maxPlayers} players</span>
+          <h3 className="mt-0.5 font-display text-2xl font-extrabold uppercase leading-[0.95] text-white">{mode.name}</h3>
         </div>
-
-        {/* Badges */}
-        {badges.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {badges.map(b => <Badge key={b.label} {...b} />)}
-          </div>
+        {mode.image && (
+          <img src={mode.image} alt="" loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
         )}
       </div>
-    </div>
+      {mode.description && <p className="mt-2 text-sm leading-relaxed text-white/55 line-clamp-2">{mode.description}</p>}
+      {tags.length > 0 && (
+        <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
+          {tags.map(t => (
+            <span key={t} className="rounded bg-white/6 px-2 py-0.5 text-xs font-semibold text-white/70">{t}</span>
+          ))}
+        </div>
+      )}
+    </button>
   )
 }
 
-// ── Detail Modal ───────────────────────────────────────────────────────────────
-interface ModalProps { playlist: Playlist; onClose: () => void }
-
-const PlaylistModal = ({ playlist, onClose }: ModalProps) => {
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', fn)
-    return () => window.removeEventListener('keydown', fn)
-  }, [onClose])
-
-  const badges    = getBadges(playlist)
-  const teamLabel = getTeamLabel(playlist)
-  const accent    = teamColor(playlist)
-  const image     = playlist.images?.showcase || playlist.images?.missionIcon
-
-  const InfoRow = ({ label, value }: { label: string; value: string | number | boolean }) => (
-    <div className="flex items-center justify-between py-2.5 border-b border-white/5 last:border-0">
-      <span className="text-gray-500 text-xs uppercase tracking-wider">{label}</span>
-      <span className="text-white text-sm font-bold">{String(value)}</span>
-    </div>
-  )
+const ModeModal = ({ mode, onClose }: { mode: GameMode; onClose: () => void }) => {
+  useEscape(true, onClose)
+  const p = mode.source
+  const details: { label: string; value?: string }[] = [
+    { label: 'Team size',   value: mode.teamSize > 1 ? `${mode.teamLabel} (${mode.teamSize} players)` : 'Solo' },
+    { label: 'Max players', value: String(mode.maxPlayers) },
+    { label: 'Max teams',   value: p.maxTeams ? String(p.maxTeams) : undefined },
+    { label: 'Building',    value: mode.zeroBuild ? 'Zero Build' : 'Build' },
+    { label: 'Ranked',      value: mode.ranked ? 'Yes' : 'No' },
+    { label: 'Tournament',  value: mode.tournament ? 'Yes' : undefined },
+    { label: 'Limited time', value: mode.limitedTime ? 'Yes' : undefined },
+    { label: 'First seen',  value: shortDate(mode.firstAdded) },
+    { label: 'Versions',    value: mode.versions > 1 ? `${mode.versions} playlist versions in the game files` : undefined },
+  ]
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-150 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
-        className="relative bg-[#0d1117] rounded-2xl overflow-hidden max-w-2xl w-full border border-white/10 shadow-2xl max-h-[90vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode.name}
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#17181d] shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 z-10 bg-black/60 text-white w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/80 text-xl font-bold"
+          aria-label="Close"
+          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/45 text-white text-2xl leading-none hover:bg-black/65"
         >
           ×
         </button>
 
-        {/* Hero */}
-        <div className="relative" style={{ aspectRatio: '16/9' }}>
-          {image ? (
-            <img src={image} alt={playlist.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
-          ) : (
-            <div
-              className="w-full h-full"
-              style={{ background: `linear-gradient(135deg, ${accent}30, #0d1117)` }}
-            />
-          )}
-          <div className="absolute inset-0 bg-linear-to-t from-[#0d1117] via-[#0d1117]/20 to-transparent" />
-        </div>
+        {mode.image && <img src={mode.image} alt="" decoding="async" className="aspect-video w-full object-cover" />}
 
         <div className="p-6">
-          {/* Title row */}
-          <div className="flex items-start justify-between gap-4 mb-3">
-            <div className="flex-1 min-w-0">
-              <h2 className="text-white font-black text-2xl uppercase tracking-wide leading-tight">
-                {playlist.name}
-              </h2>
-              {playlist.subName && (
-                <p className="text-gray-400 text-sm mt-0.5">{playlist.subName}</p>
-              )}
-            </div>
-            {playlist.images?.missionIcon && (
-              <img
-                src={playlist.images.missionIcon}
-                alt="icon"
-                className="w-14 h-14 object-contain rounded-xl border border-white/10 shrink-0"
-                loading="lazy"
-                decoding="async"
-              />
-            )}
-          </div>
+          <p className="font-display text-sm font-bold uppercase tracking-widest text-[#00d4ff]">{mode.group}</p>
+          <h2 className="mt-1 pr-8 font-display text-4xl font-extrabold uppercase leading-[0.95] text-white">{mode.name}</h2>
+          {mode.description && <p className="mt-3 text-sm leading-relaxed text-white/70">{mode.description}</p>}
 
-          {/* Badges */}
-          {badges.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-4">
-              {badges.map(b => <Badge key={b.label} {...b} />)}
-            </div>
-          )}
-
-          {/* Description */}
-          {playlist.description && (
-            <p className="text-gray-300 text-sm leading-relaxed mb-6">{playlist.description}</p>
-          )}
-
-          {/* Stats grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-            {[
-              { label: 'Mode',        value: teamLabel                },
-              { label: 'Max Players', value: playlist.maxPlayers      },
-              { label: 'Min Players', value: playlist.minPlayers      },
-              { label: 'Team Size',   value: `${playlist.maxSquadSize} players` },
-              { label: 'Max Teams',   value: playlist.maxTeams        },
-              { label: 'Max Squads',  value: playlist.maxSquads       },
-            ].map(s => (
-              <div
-                key={s.label}
-                className="rounded-xl p-3 border border-white/5 flex flex-col gap-0.5"
-                style={{ background: 'rgba(255,255,255,0.03)' }}
-              >
-                <span className="text-gray-500 text-xs uppercase tracking-wider">{s.label}</span>
-                <span className="text-white text-xl font-black" style={{ color: accent }}>{s.value}</span>
+          <dl className="mt-5 divide-y divide-white/6 border-y border-white/6">
+            {details.filter(d => d.value).map(d => (
+              <div key={d.label} className="flex items-center justify-between gap-4 py-2.5 text-sm">
+                <dt className="text-white/45">{d.label}</dt>
+                <dd className="text-right font-semibold text-white">{d.value}</dd>
               </div>
             ))}
-          </div>
-
-          {/* Details table */}
-          <div
-            className="rounded-xl border border-white/5 overflow-hidden mb-6"
-            style={{ background: 'rgba(255,255,255,0.02)' }}
-          >
-            <div className="px-4 py-2.5 border-b border-white/5">
-              <p className="text-xs font-black uppercase tracking-widest text-gray-500">Mode Details</p>
-            </div>
-            <div className="px-4">
-              {playlist.gameType && (
-                <InfoRow label="Game Type"     value={cleanGameType(playlist.gameType)} />
-              )}
-              {playlist.ratingType && (
-                <InfoRow label="Rating Type"   value={playlist.ratingType} />
-              )}
-              <InfoRow label="Default Mode"    value={playlist.isDefault ? 'Yes' : 'No'} />
-              <InfoRow label="Tournament"      value={playlist.isTournament ? 'Yes' : 'No'} />
-              <InfoRow label="Limited Time"    value={playlist.isLimitedTimeMode ? 'Yes' : 'No'} />
-              <InfoRow label="Large Team"      value={playlist.isLargeTeamGame ? 'Yes' : 'No'} />
-              <InfoRow label="Zero Build"      value={isZeroBuild(playlist) ? 'Yes' : 'No'} />
-              <InfoRow label="Counts to Stats" value={playlist.accumulateToProfileStats ? 'Yes' : 'No'} />
-              <InfoRow
-                label="Added"
-                value={new Date(playlist.added).toLocaleDateString('en-US', {
-                  year: 'numeric', month: 'long', day: 'numeric'
-                })}
-              />
-            </div>
-          </div>
-
-          {/* Gameplay Tags */}
-          {playlist.gameplayTags && playlist.gameplayTags.length > 0 && (
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-gray-500 mb-3">
-                Gameplay Tags ({playlist.gameplayTags.length})
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {playlist.gameplayTags.map(tag => (
-                  <span
-                    key={tag}
-                    className="text-xs px-2 py-0.5 rounded-full border border-white/10 text-gray-400"
-                    style={{ background: 'rgba(255,255,255,0.04)' }}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+          </dl>
         </div>
       </div>
     </div>
   )
 }
 
-// ── Main ───────────────────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────
+
 const Playlists = () => {
-  const [raw,      setRaw]      = useState<Playlist[]>([])
-  const [loading,  setLoading]  = useState(true)
-  const [error,    setError]    = useState<string | null>(null)
-  const [filter,   setFilter]   = useState('all')
-  const [search,   setSearch]   = useState('')
-  const [selected, setSelected] = useState<Playlist | null>(null)
+  const [modes, setModes] = useState<GameMode[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [group, setGroup] = useState<string>('all')
+  const [build, setBuild] = useState<BuildFilter>('any')
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<GameMode | null>(null)
+  const deferredSearch = useDeferredValue(search)
 
   useEffect(() => {
     getPlaylists()
-      .then(d => {
-        // Deduplicate first
-        const unique = deduplicateByName(d)
-        // Then sort: default first, then tournaments, then LTMs, then alpha
-        unique.sort((a, b) => {
-          if (a.isDefault && !b.isDefault) return -1
-          if (!a.isDefault && b.isDefault) return 1
-          if (a.isTournament && !b.isTournament) return -1
-          if (!a.isTournament && b.isTournament) return 1
-          if (a.isLimitedTimeMode && !b.isLimitedTimeMode) return -1
-          if (!a.isLimitedTimeMode && b.isLimitedTimeMode) return 1
-          return (a.name ?? '').localeCompare(b.name ?? '')
-        })
-        setRaw(unique)
-        setLoading(false)
-      })
-      .catch(() => { setError('Failed to load playlists'); setLoading(false) })
+      .then(data => setModes(buildGameModes(data)))
+      .catch(() => setError('Failed to load game modes'))
+      .finally(() => setLoading(false))
   }, [])
 
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    modes.forEach(m => counts.set(m.group, (counts.get(m.group) ?? 0) + 1))
+    return GROUPS.filter(g => counts.has(g.label)).map(g => ({ label: g.label, count: counts.get(g.label)! }))
+  }, [modes])
+
   const filtered = useMemo(() => {
-    let r = [...raw]
-    if      (filter === 'default')    r = r.filter(p => p.isDefault)
-    else if (filter === 'tournament') r = r.filter(p => p.isTournament)
-    else if (filter === 'ltm')        r = r.filter(p => p.isLimitedTimeMode)
-    else if (filter === 'largeteam')  r = r.filter(p => p.isLargeTeamGame)
-    else if (filter === 'zerobuild')  r = r.filter(p => isZeroBuild(p))
+    const q = deferredSearch.trim().toLowerCase()
+    return modes.filter(m =>
+      (group === 'all' || m.group === group) &&
+      (build === 'any' || (build === 'zerobuild') === m.zeroBuild) &&
+      (!q || `${m.name} ${m.group} ${m.description ?? ''}`.toLowerCase().includes(q)),
+    )
+  }, [modes, group, build, deferredSearch])
 
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      r = r.filter(p =>
-        p.name?.toLowerCase().includes(q) ||
-        p.subName?.toLowerCase().includes(q) ||
-        p.description?.toLowerCase().includes(q)
-      )
-    }
-    return r
-  }, [raw, filter, search])
+  // Group the results into sections in the GROUPS order.
+  const sections = useMemo(
+    () => groupCounts
+      .map(g => ({ label: g.label, modes: filtered.filter(m => m.group === g.label) }))
+      .filter(s => s.modes.length),
+    [groupCounts, filtered],
+  )
 
-  const counts = useMemo(() => ({
-    all:        raw.length,
-    default:    raw.filter(p => p.isDefault).length,
-    tournament: raw.filter(p => p.isTournament).length,
-    ltm:        raw.filter(p => p.isLimitedTimeMode).length,
-    largeteam:  raw.filter(p => p.isLargeTeamGame).length,
-    zerobuild:  raw.filter(p => isZeroBuild(p)).length,
-  }), [raw])
+  const closeModal = useCallback(() => setSelected(null), [])
 
   return (
-    <div
-      className="min-h-screen text-white"
-      style={{ background: 'linear-gradient(180deg,#0a0e1a 0%,#0d1117 100%)' }}
-    >
-      {/* Header */}
-      <div
-        className="sticky top-0 z-50 border-b border-white/5"
-        style={{ background: 'rgba(10,14,26,0.97)', backdropFilter: 'blur(20px)' }}
-      >
-        <div className="max-w-screen-2xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-            <div>
-              <h1 className="text-2xl font-black uppercase tracking-widest">
-                Game <span className="text-[#00d4ff]">Modes</span>
-              </h1>
-              <p className="text-gray-500 text-xs mt-0.5">
-                {loading ? 'Loading...' : `${filtered.length} of ${raw.length} playlists`}
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#0e0f13] text-white">
 
-            {/* Search */}
-            <div className="relative">
-              <svg
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"
-                fill="none" viewBox="0 0 24 24" stroke="currentColor"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0" />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search modes..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="bg-white/5 border border-white/10 text-white text-sm rounded-xl pl-9 pr-8 py-2 outline-none w-52"
-                style={{ colorScheme: 'dark' }}
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white text-lg"
-                >
-                  ×
-                </button>
-              )}
+      {/* ── Header ── */}
+      <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
+        <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
+          Game Modes
+        </h1>
+        <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
+          {loading ? 'Loading modes…' : `${filtered.length} modes`}
+        </p>
+      </header>
+
+      {/* ── Controls (sticky under the navbar) ── */}
+      {!loading && !error && (
+        <div className="sticky top-14 z-50 bg-[#0e0f13]/95 backdrop-blur border-y border-white/6">
+          <div className={`${CONTAINER} pt-2.5 pb-2 flex flex-wrap items-center gap-2`}>
+            <input
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search modes"
+              aria-label="Search game modes"
+              className="w-full sm:w-72 rounded-lg border border-transparent bg-white/6 px-3.5 py-2 text-sm text-white placeholder-white/35 outline-none focus:border-white/25"
+            />
+            <div className="hidden sm:block flex-1" />
+            <div className="flex gap-1.5">
+              {BUILD_OPTIONS.map(o => (
+                <Pill key={o.value} label={o.label} active={build === o.value} onClick={() => setBuild(o.value)} />
+              ))}
             </div>
           </div>
-
-          {/* Filter pills */}
-          <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
-            {FILTERS.map(f => (
-              <button
-                key={f.value}
-                onClick={() => setFilter(f.value)}
-                className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all border ${
-                  filter === f.value
-                    ? 'bg-[#00d4ff] text-black border-[#00d4ff] shadow-lg shadow-cyan-500/20'
-                    : 'bg-white/5 text-gray-400 border-white/10 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {f.label}{' '}
-                <span className={filter === f.value ? 'text-black/50' : 'text-gray-600'}>
-                  ({counts[f.value as keyof typeof counts]})
-                </span>
-              </button>
-            ))}
+          <div className={`${CONTAINER} pb-2.5`}>
+            <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              <Pill label="All" count={modes.length} active={group === 'all'} onClick={() => setGroup('all')} />
+              {groupCounts.map(g => (
+                <Pill key={g.label} label={g.label} count={g.count} active={group === g.label} onClick={() => setGroup(g.label)} />
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="max-w-screen-2xl mx-auto px-6 py-8">
+      <main className={`${CONTAINER} py-8`}>
         {loading && (
-          <div className="flex flex-col items-center justify-center h-96 gap-5">
-            <div className="relative w-16 h-16">
-              <div className="absolute inset-0 rounded-full border-4 border-[#00d4ff]/20" />
-              <div className="absolute inset-0 rounded-full border-4 border-t-[#00d4ff] animate-spin" />
-            </div>
-            <p className="text-white font-bold text-sm uppercase tracking-widest">Loading Playlists</p>
+          <div className="flex flex-col items-center justify-center h-80 gap-4">
+            <div className="w-10 h-10 rounded-full border-[3px] border-white/10 border-t-white animate-spin" />
+            <p className="font-display text-lg font-bold uppercase tracking-wide text-white/50">Loading game modes</p>
           </div>
         )}
 
         {error && (
-          <div className="flex items-center justify-center h-64">
-            <p className="text-red-400 font-bold">{error}</p>
+          <div className="flex flex-col items-center justify-center h-64 gap-2 text-center">
+            <p className="font-display text-2xl font-extrabold uppercase">Couldn't load game modes</p>
+            <p className="text-sm text-white/50">Try refreshing the page.</p>
           </div>
         )}
 
         {!loading && !error && filtered.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-48 gap-3">
-            <p className="text-gray-500">No playlists found</p>
+          <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
+            <p className="font-display text-2xl font-extrabold uppercase">Nothing matches</p>
             <button
-              onClick={() => { setSearch(''); setFilter('all') }}
-              className="text-[#00d4ff] text-sm hover:underline"
+              onClick={() => { setSearch(''); setGroup('all'); setBuild('any') }}
+              className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-white/90"
             >
-              Clear filters
+              Clear search and filters
             </button>
           </div>
         )}
 
-        {!loading && !error && filtered.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-            {filtered.map(p => (
-              <PlaylistCard key={p.id} playlist={p} onClick={() => setSelected(p)} />
-            ))}
-          </div>
-        )}
-      </div>
+        {sections.map(s => (
+          <section key={s.label} className="mb-10">
+            <div className="mb-3.5 flex items-baseline gap-3">
+              <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase tracking-tight leading-none">{s.label}</h2>
+              <span className="font-display text-base font-bold text-white/35 tabular-nums">{s.modes.length}</span>
+            </div>
+            <div className={GRID}>
+              {s.modes.map(m => <ModeCard key={m.key} mode={m} onOpen={() => setSelected(m)} />)}
+            </div>
+          </section>
+        ))}
 
-      {selected && (
-        <PlaylistModal playlist={selected} onClose={() => setSelected(null)} />
-      )}
+        {!loading && !error && (
+          <p className="mt-4 text-center text-xs text-white/30">
+            Built from the game files: test and placeholder playlists are hidden, and copies of the same mode are merged.
+          </p>
+        )}
+      </main>
+
+      {selected && <ModeModal mode={selected} onClose={closeModal} />}
     </div>
   )
 }

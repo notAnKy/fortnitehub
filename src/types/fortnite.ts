@@ -281,16 +281,17 @@ export interface NewsMessage {
   adspace?: string
 }
 
+// Sections come and go: today STW only has messages and Creative is null.
 export interface NewsSection {
   hash: string
   date: string
-  image: string
-  motds: NewsMotd[]
-  messages: NewsMessage[]
+  image?: string
+  motds?: NewsMotd[]
+  messages?: NewsMessage[]
 }
 
 export interface NewsData {
-  br: NewsSection
-  stw: NewsSection
-  creative: NewsSection
+  br: NewsSection | null
+  stw: NewsSection | null
+  creative: NewsSection | null
 }
