@@ -102,63 +102,106 @@ const Segmented = <T extends string>({
   </div>
 )
 
-const BigStat = ({ label, value, sub }: { label: string; value: string; sub?: string }) => (
-  <div className="rounded-xl border border-white/6 bg-[#17181d] p-4 md:p-5">
-    <p className="font-display text-sm md:text-base font-bold uppercase tracking-wide text-white/45">{label}</p>
-    <p className="mt-1 font-display text-4xl md:text-5xl font-extrabold leading-none tabular-nums text-white">{value}</p>
-    {sub && <p className="mt-2 text-xs md:text-sm text-white/45">{sub}</p>}
-  </div>
+// Colours per panel, like the in-game style stats card.
+const PANEL_COLORS: Record<string, string> = {
+  overall: '#41b02b',
+  solo:    '#14b8d6',
+  duo:     '#f0731b',
+  squad:   '#a346e0',
+  ltm:     '#e2367f',
+}
+
+interface StatItem { label: string; value: string }
+
+// A card with a slanted coloured tab as its header, then the numbers.
+const StatPanel = ({
+  title, color, aside, big, small, winRate,
+}: {
+  title: string
+  color: string
+  aside?: string
+  big: StatItem[]
+  small?: StatItem[]
+  winRate?: number
+}) => (
+  <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
+    {/* Header: solid tab with the title, faded strip behind it */}
+    <div className="flex items-stretch" style={{ background: `${color}26` }}>
+      <h3
+        className="py-2 pl-4 pr-8 font-display text-2xl font-extrabold uppercase leading-none tracking-wide text-white"
+        style={{ background: color, clipPath: 'polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%)' }}
+      >
+        {title}
+      </h3>
+      {aside && (
+        <p className="ml-auto self-center pr-4 font-display text-sm font-bold uppercase tracking-wide text-white/70">
+          {aside}
+        </p>
+      )}
+    </div>
+
+    {/* Main numbers */}
+    <div className={`grid grid-cols-2 ${big.length >= 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-px bg-white/5`}>
+      {big.map(s => (
+        <div key={s.label} className="bg-[#17181d] px-4 py-3.5">
+          <p className="font-display text-3xl md:text-4xl font-extrabold leading-none tabular-nums text-white">{s.value}</p>
+          <p className="mt-1.5 font-display text-sm font-bold uppercase tracking-wide" style={{ color }}>{s.label}</p>
+        </div>
+      ))}
+    </div>
+
+    {/* Win rate bar */}
+    {winRate != null && (
+      <div className="px-4 pt-3">
+        <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
+          <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, winRate))}%`, background: color }} />
+        </div>
+      </div>
+    )}
+
+    {/* Smaller numbers */}
+    {small && small.length > 0 && (
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5 px-4 py-3.5">
+        {small.map(s => (
+          <div key={s.label}>
+            <dt className="text-xs text-white/45">{s.label}</dt>
+            <dd className="font-display text-lg font-bold tabular-nums text-white">{s.value}</dd>
+          </div>
+        ))}
+      </dl>
+    )}
+  </section>
 )
 
-const SmallStat = ({ label, value }: { label: string; value: string }) => (
-  <div className="rounded-lg bg-white/4 px-3.5 py-3">
-    <p className="text-xs text-white/45">{label}</p>
-    <p className="mt-0.5 font-display text-xl font-bold tabular-nums text-white">{value}</p>
-  </div>
-)
-
-const ModeTable = ({ stats }: { stats: InputStats }) => {
-  const rows = MODES
+const ModeCards = ({ stats }: { stats: InputStats }) => {
+  const modes = MODES
     .map(m => ({ ...m, s: stats[m.key] as ModeStats | undefined }))
-    .filter(r => r.s?.matches)
-  if (!rows.length) return null
-
-  const cols: { label: string; get: (s: ModeStats) => string }[] = [
-    { label: 'Matches',     get: s => num(s.matches) },
-    { label: 'Wins',        get: s => num(s.wins) },
-    { label: 'Win %',       get: s => pct(s.winRate) },
-    { label: 'Kills',       get: s => num(s.kills) },
-    { label: 'K/D',         get: s => num(s.kd, 2) },
-    { label: 'Kills/Match', get: s => num(s.killsPerMatch, 2) },
-    { label: 'Top 10',      get: s => num(s.top10 ?? s.top5 ?? s.top3) },
-    { label: 'Top 25',      get: s => num(s.top25 ?? s.top12 ?? s.top6) },
-    { label: 'Time',        get: s => playtime(s.minutesPlayed) },
-  ]
+    .filter(m => m.s?.matches)
+  if (!modes.length) return null
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/6 bg-[#17181d]">
-      <table className="w-full min-w-180 text-sm">
-        <thead>
-          <tr className="border-b border-white/6 text-left">
-            <th className="px-4 py-3 font-display text-base font-bold uppercase tracking-wide text-white/45">Mode</th>
-            {cols.map(c => (
-              <th key={c.label} className="px-4 py-3 text-right text-xs font-semibold text-white/45 whitespace-nowrap">{c.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.key} className="border-b border-white/4 last:border-0 hover:bg-white/2">
-              <td className="px-4 py-3 font-display text-lg font-extrabold uppercase text-white">{r.label}</td>
-              {cols.map(c => (
-                <td key={c.label} className="px-4 py-3 text-right font-semibold tabular-nums text-white whitespace-nowrap">
-                  {c.get(r.s!)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      {modes.map(({ key, label, s }) => (
+        <StatPanel
+          key={key}
+          title={label}
+          color={PANEL_COLORS[key]}
+          aside={`${num(s!.matches)} matches`}
+          winRate={s!.winRate}
+          big={[
+            { label: 'Wins',  value: num(s!.wins) },
+            { label: 'Win %', value: pct(s!.winRate) },
+            { label: 'Kills', value: num(s!.kills) },
+            { label: 'K/D',   value: num(s!.kd, 2) },
+          ]}
+          small={[
+            { label: 'Kills per match', value: num(s!.killsPerMatch, 2) },
+            { label: 'Top 10',          value: num(s!.top10 ?? s!.top5 ?? s!.top3) },
+            { label: 'Top 25',          value: num(s!.top25 ?? s!.top12 ?? s!.top6) },
+            { label: 'Time played',     value: playtime(s!.minutesPlayed) },
+          ]}
+        />
+      ))}
     </div>
   )
 }
@@ -310,19 +353,27 @@ const Stats = () => {
 
         {data && (
           <div className={`transition-opacity ${loading ? 'opacity-50' : ''}`}>
-            {/* Player row */}
-            <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-              <div className="min-w-0">
-                <h2 className="truncate font-display text-4xl md:text-5xl font-extrabold uppercase leading-none">
-                  {data.account.name}
-                </h2>
-                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-white/50">
-                  <span>{PLATFORM_LABELS[result!.platform] ?? result!.platform}</span>
-                  <span>·</span>
-                  <span>{timeWindow === 'season' ? 'This season' : 'Lifetime'}</span>
-                  {data.battlePass?.level > 1 && (<><span>·</span><span>Battle Pass level {data.battlePass.level}</span></>)}
-                  {lastPlayed && (<><span>·</span><span>Last match {lastPlayed}</span></>)}
-                </p>
+            {/* Player banner */}
+            <div className="mb-4 flex flex-col gap-4 rounded-xl border border-white/8 bg-linear-to-r from-[#00d4ff]/12 via-[#17181d] to-[#17181d] p-4 md:flex-row md:items-center md:justify-between md:p-5">
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#00d4ff] font-display text-3xl font-extrabold text-black">
+                  {data.account.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="truncate font-display text-4xl md:text-5xl font-extrabold uppercase leading-none">
+                    {data.account.name}
+                  </h2>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {[
+                      PLATFORM_LABELS[result!.platform] ?? result!.platform,
+                      timeWindow === 'season' ? 'This season' : 'Lifetime',
+                      data.battlePass?.level > 1 ? `Battle Pass ${data.battlePass.level}` : null,
+                      lastPlayed ? `Last match ${lastPlayed}` : null,
+                    ].filter(Boolean).map(chip => (
+                      <span key={chip!} className="rounded-md bg-white/8 px-2 py-0.5 text-xs font-semibold text-white/75">{chip}</span>
+                    ))}
+                  </div>
+                </div>
               </div>
               <Segmented
                 options={INPUT_TABS}
@@ -336,29 +387,35 @@ const Stats = () => {
               <p className="py-16 text-center text-sm text-white/40">No matches with this input.</p>
             ) : (
               <>
-                {/* Headline numbers */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
-                  <BigStat label="Wins"    value={num(o.wins)}    sub={`${pct(o.winRate)} win rate`} />
-                  <BigStat label="Kills"   value={num(o.kills)}   sub={`${num(o.killsPerMatch, 2)} per match`} />
-                  <BigStat label="K/D"     value={num(o.kd, 2)}   sub={`${num(o.deaths)} deaths`} />
-                  <BigStat label="Matches" value={num(o.matches)} sub={`${playtime(o.minutesPlayed)} played`} />
-                </div>
-
-                {/* Everything else */}
-                <div className="mt-2.5 md:mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 md:gap-3">
-                  <SmallStat label="Score"            value={num(o.score)} />
-                  <SmallStat label="Score per match"  value={num(o.scorePerMatch)} />
-                  <SmallStat label="Kills per minute" value={num(o.killsPerMin, 2)} />
-                  <SmallStat label="Players outlived" value={num(o.playersOutlived)} />
-                  <SmallStat label="Top 10"           value={num(o.top10)} />
-                  <SmallStat label="Top 25"           value={num(o.top25)} />
-                </div>
+                {/* Overall */}
+                <StatPanel
+                  title="Overall"
+                  color={PANEL_COLORS.overall}
+                  aside={`${playtime(o.minutesPlayed)} played`}
+                  winRate={o.winRate}
+                  big={[
+                    { label: 'Wins',    value: num(o.wins) },
+                    { label: 'Win %',   value: pct(o.winRate) },
+                    { label: 'K/D',     value: num(o.kd, 2) },
+                    { label: 'Kills',   value: num(o.kills) },
+                  ]}
+                  small={[
+                    { label: 'Matches',          value: num(o.matches) },
+                    { label: 'Deaths',           value: num(o.deaths) },
+                    { label: 'Kills per match',  value: num(o.killsPerMatch, 2) },
+                    { label: 'Kills per minute', value: num(o.killsPerMin, 2) },
+                    { label: 'Score',            value: num(o.score) },
+                    { label: 'Score per match',  value: num(o.scorePerMatch) },
+                    { label: 'Top 10',           value: num(o.top10) },
+                    { label: 'Players outlived', value: num(o.playersOutlived) },
+                  ]}
+                />
 
                 {/* Per mode */}
-                <h3 className="mt-10 mb-3.5 font-display text-2xl md:text-3xl font-extrabold uppercase tracking-tight leading-none">
+                <h3 className="mt-8 mb-3 font-display text-2xl md:text-3xl font-extrabold uppercase tracking-tight leading-none">
                   By mode
                 </h3>
-                <ModeTable stats={current!} />
+                <ModeCards stats={current!} />
               </>
             )}
           </div>
