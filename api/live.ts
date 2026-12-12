@@ -3,75 +3,57 @@ import { EPIC_MODES, POPULAR_ISLANDS } from './_popularIslands.js'
 import type { TrackedIsland } from './_popularIslands.js'
 
 // GET /api/live
-// Live Fortnite player numbers, built from Epic's public Ecosystem API (no key):
-//  - totals: players in all tracked modes + islands right now, 24h and 7-day peaks
-//  - chart lines: last hour (10-minute points), last 24 hours and last 7 days (hourly)
-//  - tables: Epic modes, top islands, top creators
-// Epic has no "everything" number, so totals cover Epic's own modes plus the ~40
-// most played islands we track (see scripts/update-popular-islands.mjs).
-// Cached on Vercel's CDN for 10 minutes: Epic is asked ~2 requests per tracked
-// island every 10 minutes no matter how many people visit.
+// Live Fortnite player numbers from Epic's public Ecosystem API (no key):
+//  - totals + chart: Epic's own whole-game numbers (/metrics/...):
+//      online   = everyone in Fortnite, lobby included (inClientPeakCCU)
+//      inMatch  = everyone in a match (inMatchPeakCCU)
+//    These are the same numbers fortnite.gg and fortnitetracker show.
+//  - tables: Epic modes, top islands and top creators, from the modes and ~40
+//    popular islands we track (see scripts/update-popular-islands.mjs).
+// Cached on Vercel's CDN for 10 minutes, so Epic is asked the same few requests
+// every 10 minutes no matter how many people visit.
 
 const API = 'https://api.fortnite.com/ecosystem/v1'
 const CONCURRENCY = 4
 const CACHE_SECONDS = 600
-const BR_CODE = 'experience_br'
 
 interface Point { value: number | null; timestamp: string }
 interface Tracked extends TrackedIsland { kind: 'epic' | 'island' }
-interface Fetched extends Tracked { minute: Point[]; hour: Point[] }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-const peakSeries = async (url: string): Promise<Point[]> => {
+const getJson = async <T>(url: string): Promise<T | null> => {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await sleep(500 * attempt)
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(8_000) })
-      if (res.status === 404) return []
-      if (res.ok) {
-        const data = await res.json() as { peakCCU?: Point[] }
-        return data.peakCCU ?? []
-      }
+      if (res.status === 404) return null
+      if (res.ok) return await res.json() as T
     } catch { /* retry */ }
   }
-  return []
+  return null
 }
 
-const latestValue = (points: Point[]) => {
+const latestValue = (points: Point[] = []) => {
   for (let i = points.length - 1; i >= 0; i--) if (points[i].value != null) return points[i].value
   return null
 }
 
-const maxValue = (points: Point[]) => {
+const maxValue = (points: Point[] = []) => {
   const v = points.map(p => p.value).filter((x): x is number => x != null)
   return v.length ? Math.max(...v) : null
 }
 
-// Adds the islands' series together per timestamp. Trailing points that most
-// islands haven't reported yet (the hour/10 minutes still in progress) are
-// dropped, so the line doesn't dip at the end.
-const sumSeries = (series: Point[][]): { t: string; v: number }[] => {
-  const totals = new Map<string, { v: number; n: number }>()
-  for (const points of series) {
-    for (const p of points) {
-      if (p.value == null) continue
-      const cur = totals.get(p.timestamp) ?? { v: 0, n: 0 }
-      cur.v += p.value
-      cur.n++
-      totals.set(p.timestamp, cur)
-    }
-  }
-  const rows = [...totals.entries()].sort(([a], [b]) => a.localeCompare(b))
-  const maxN = Math.max(0, ...rows.map(([, x]) => x.n))
-  while (rows.length && rows[rows.length - 1][1].n < maxN * 0.85) rows.pop()
-  return rows.map(([t, x]) => ({ t, v: x.v }))
-}
+interface EcosystemMetrics { inMatchPeakCCU?: Point[]; inClientPeakCCU?: Point[] }
 
-// Join the total line and the Battle Royale line on the same timestamps.
-const combine = (total: { t: string; v: number }[], br: Point[]) => {
-  const brByTime = new Map(br.map(p => [p.timestamp, p.value]))
-  return total.map(({ t, v }) => ({ t, total: v, br: brByTime.get(t) ?? null }))
+// Join the two whole-game series on their timestamps, dropping the bucket
+// that's still empty (the 10 minutes / hour in progress).
+const toSeries = (m: EcosystemMetrics | null) => {
+  if (!m) return []
+  const online = new Map((m.inClientPeakCCU ?? []).map(p => [p.timestamp, p.value]))
+  return (m.inMatchPeakCCU ?? [])
+    .map(p => ({ t: p.timestamp, inMatch: p.value, online: online.get(p.timestamp) ?? null }))
+    .filter(p => p.inMatch != null || p.online != null)
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -86,76 +68,80 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   from.setUTCHours(0, 0, 0, 0)
   const fromParam = encodeURIComponent(from.toISOString())
 
+  // 1. Whole-game totals (2 requests).
+  const ecosystem = Promise.all([
+    getJson<EcosystemMetrics>(`${API}/metrics/minute`),
+    getJson<EcosystemMetrics>(`${API}/metrics/hour?from=${fromParam}`),
+  ])
+
+  // 2. The modes and islands we track, a few at a time.
   const tracked: Tracked[] = [
     ...EPIC_MODES.map(i => ({ ...i, kind: 'epic' as const })),
     ...POPULAR_ISLANDS.map(i => ({ ...i, kind: 'island' as const })),
   ]
-
-  const fetched: Fetched[] = []
+  const rows = []
   for (let i = 0; i < tracked.length; i += CONCURRENCY) {
     const batch = tracked.slice(i, i + CONCURRENCY)
-    const results = await Promise.all(batch.map(async island => ({
-      ...island,
-      minute: await peakSeries(`${API}/islands/${encodeURIComponent(island.code)}/metrics/minute`),
-      hour: await peakSeries(`${API}/islands/${encodeURIComponent(island.code)}/metrics/hour?from=${fromParam}`),
+    rows.push(...await Promise.all(batch.map(async island => {
+      const code = encodeURIComponent(island.code)
+      const [minute, hour] = await Promise.all([
+        getJson<{ peakCCU?: Point[] }>(`${API}/islands/${code}/metrics/minute`),
+        getJson<{ peakCCU?: Point[] }>(`${API}/islands/${code}/metrics/hour`), // last 24 hours
+      ])
+      return {
+        code: island.code,
+        title: island.title,
+        creator: island.creator,
+        kind: island.kind,
+        now: latestValue(minute?.peakCCU) ?? latestValue(hour?.peakCCU),
+        peak24: maxValue(hour?.peakCCU),
+      }
     })))
-    fetched.push(...results)
   }
 
-  const answered = fetched.filter(f => f.minute.length || f.hour.length)
-  if (answered.length === 0) {
+  const [minuteTotals, hourTotals] = await ecosystem
+  const hourSeries = toSeries(minuteTotals)
+  const weekSeries = toSeries(hourTotals)
+  const dayAgo = Date.now() - 25 * 3600 * 1000
+  const daySeries = weekSeries.filter(p => new Date(p.t).getTime() >= dayAgo)
+
+  const withData = rows.filter(r => r.now != null)
+  if (withData.length === 0 && weekSeries.length === 0) {
     res.setHeader('Cache-Control', 'no-store')
     return res.status(502).json({ error: 'Epic player data is unavailable right now' })
   }
 
-  // Per mode / island: "now" from the 10-minute data, falling back to hourly.
-  const dayAgo = Date.now() - 24 * 3600 * 1000
-  const rows = answered.map(f => ({
-    code: f.code,
-    title: f.title,
-    creator: f.creator,
-    kind: f.kind,
-    now: latestValue(f.minute) ?? latestValue(f.hour),
-    peak24: maxValue(f.hour.filter(p => new Date(p.timestamp).getTime() >= dayAgo)),
-  }))
   const byNow = (a: { now: number | null }, b: { now: number | null }) => (b.now ?? -1) - (a.now ?? -1)
-
-  const epicModes = rows.filter(r => r.kind === 'epic' && r.now != null).sort(byNow)
-  const islands = rows.filter(r => r.kind === 'island' && r.now != null).sort(byNow)
+  const epicModes = withData.filter(r => r.kind === 'epic').sort(byNow)
+  const islands = withData.filter(r => r.kind === 'island').sort(byNow)
 
   // Creators: everyone's tracked islands added up (Epic counts as one creator).
   const creatorMap = new Map<string, { creator: string; now: number; islands: number }>()
-  for (const r of rows) {
-    if (r.now == null) continue
+  for (const r of withData) {
     const key = r.kind === 'epic' ? 'epic' : r.creator
     const c = creatorMap.get(key) ?? { creator: key, now: 0, islands: 0 }
-    c.now += r.now
+    c.now += r.now ?? 0
     c.islands++
     creatorMap.set(key, c)
   }
   const creators = [...creatorMap.values()].sort((a, b) => b.now - a.now)
 
-  // Chart lines.
-  const minuteTotal = sumSeries(answered.map(f => f.minute))
-  const hourTotal = sumSeries(answered.map(f => f.hour))
-  const br = answered.find(f => f.code === BR_CODE)
-  const week = combine(hourTotal, br?.hour ?? [])
-  const day = week.filter(p => new Date(p.t).getTime() >= dayAgo - 3600 * 1000)
-  const hour = combine(minuteTotal, br?.minute ?? [])
-
-  const nowTotal = hour.length ? hour[hour.length - 1].total : (week.length ? week[week.length - 1].total : null)
+  const peak = (series: typeof weekSeries) => {
+    const v = series.map(p => p.inMatch).filter((x): x is number => x != null)
+    return v.length ? Math.max(...v) : null
+  }
 
   res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=${CACHE_SECONDS}`)
   return res.status(200).json({
     updatedAt: new Date().toISOString(),
     tracked: { epicModes: EPIC_MODES.length, islands: POPULAR_ISLANDS.length },
     totals: {
-      now: nowTotal,
-      peak24h: day.length ? Math.max(...day.map(p => p.total)) : null,
-      peak7d: week.length ? Math.max(...week.map(p => p.total)) : null,
-      battleRoyaleNow: br ? latestValue(br.minute) ?? latestValue(br.hour) : null,
+      online: latestValue(minuteTotals?.inClientPeakCCU) ?? latestValue(hourTotals?.inClientPeakCCU),
+      inMatch: latestValue(minuteTotals?.inMatchPeakCCU) ?? latestValue(hourTotals?.inMatchPeakCCU),
+      peak24h: peak(daySeries),
+      peak7d: peak(weekSeries),
     },
-    series: { hour, day, week },
+    series: { hour: hourSeries, day: daySeries, week: weekSeries },
     epicModes,
     islands,
     creators: creators.slice(0, 10),

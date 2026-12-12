@@ -160,8 +160,8 @@ const RankTable = ({ title, subtitle, rows, showPeak = true, footer }: {
 type LiveRange = 'hour' | 'day' | 'week'
 const LIVE_RANGES = [['hour', '1H'], ['day', '1D'], ['week', '1W']] as const
 
-const TOTAL_COLOR = '#4ade80'
-const BR_COLOR = '#ffe14d'
+const ONLINE_COLOR = '#ffe14d'
+const IN_MATCH_COLOR = '#4ade80'
 
 const LiveDashboard = ({ live, loading, failed, onOpen }: {
   live: LiveData | null
@@ -184,10 +184,10 @@ const LiveDashboard = ({ live, loading, failed, onOpen }: {
 
   const series = live.series[range]
   const tiles = [
-    { label: 'In matches now',   value: live.totals.now,             color: TOTAL_COLOR },
-    { label: '24-hour peak',     value: live.totals.peak24h,         color: '#a78bfa' },
-    { label: '7-day peak',       value: live.totals.peak7d,          color: '#00d4ff' },
-    { label: 'Battle Royale now', value: live.totals.battleRoyaleNow, color: BR_COLOR },
+    { label: 'Online now',             value: live.totals.online,  color: ONLINE_COLOR },
+    { label: 'In-match now',           value: live.totals.inMatch, color: IN_MATCH_COLOR },
+    { label: '24-hour in-match peak',  value: live.totals.peak24h, color: '#a78bfa' },
+    { label: '7-day in-match peak',    value: live.totals.peak7d,  color: '#00d4ff' },
   ]
   const islands = allIslands ? live.islands : live.islands.slice(0, 10)
 
@@ -208,8 +208,8 @@ const LiveDashboard = ({ live, loading, failed, onOpen }: {
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-5">
           <div className="flex flex-wrap gap-4 text-xs text-white/60">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: TOTAL_COLOR }} />All tracked players</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: BR_COLOR }} />Battle Royale</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: ONLINE_COLOR }} />Online</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: IN_MATCH_COLOR }} />In-match</span>
           </div>
           <Toggle options={LIVE_RANGES} value={range} onChange={setRange} />
         </div>
@@ -218,8 +218,8 @@ const LiveDashboard = ({ live, loading, failed, onOpen }: {
             key={range}
             times={series.map(p => p.t)}
             lines={[
-              { label: 'All tracked', color: TOTAL_COLOR, values: series.map(p => p.total) },
-              { label: 'Battle Royale', color: BR_COLOR, values: series.map(p => p.br) },
+              { label: 'In-match', color: IN_MATCH_COLOR, values: series.map(p => p.inMatch) },
+              { label: 'Online', color: ONLINE_COLOR, values: series.map(p => p.online) },
             ]}
             axisLabel={range === 'hour' ? timeLabel : range === 'day' ? hourLabel : dateLabel}
             hoverLabel={fullLabel}
@@ -228,9 +228,8 @@ const LiveDashboard = ({ live, loading, failed, onOpen }: {
           />
         </div>
         <p className="border-t border-white/6 px-4 py-3 text-xs leading-relaxed text-white/40">
-          Players in a match in Epic's {live.tracked.epicModes} modes (Battle Royale, Reload, LEGO Fortnite…) and the{' '}
-          {live.tracked.islands} most played islands we track. Epic doesn't publish players in the lobby or on small islands, so the real total is a
-          bit higher. Updated {minutesAgo(live.updatedAt)}.
+          Official numbers from Epic for the whole game. Online counts everyone in Fortnite, lobby included; in-match
+          counts everyone in a game on any mode or island. Epic keeps 7 days of history. Updated {minutesAgo(live.updatedAt)}.
         </p>
       </section>
 

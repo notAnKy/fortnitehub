@@ -84,7 +84,8 @@ export const getIslandDaily = (code: string) => {
 
 // ── Live player numbers (our own cached endpoint, see api/live.ts) ───────────
 
-export interface LivePoint { t: string; total: number; br: number | null }
+// online = everyone in Fortnite (lobby included), inMatch = everyone in a match.
+export interface LivePoint { t: string; online: number | null; inMatch: number | null }
 
 export interface LiveRow {
   code: string
@@ -99,7 +100,7 @@ export interface LiveCreator { creator: string; now: number; islands: number }
 export interface LiveData {
   updatedAt: string
   tracked: { epicModes: number; islands: number }
-  totals: { now: number | null; peak24h: number | null; peak7d: number | null; battleRoyaleNow: number | null }
+  totals: { online: number | null; inMatch: number | null; peak24h: number | null; peak7d: number | null }
   series: { hour: LivePoint[]; day: LivePoint[]; week: LivePoint[] }
   epicModes: LiveRow[]
   islands: LiveRow[]
