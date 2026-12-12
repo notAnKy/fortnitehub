@@ -2,6 +2,9 @@
 //
 //   npm run islands:update
 //
+// It also runs by itself every Monday on GitHub (.github/workflows/update-islands.yml),
+// which commits the new list so Vercel redeploys.
+//
 // Epic's Ecosystem API has no "most played" ranking, so this script:
 //   1. downloads the list of every published island (~285,000, about 2 minutes),
 //   2. picks candidates: everything by well-known creators, everything by the
@@ -22,8 +25,7 @@ const OUT = fileURLToPath(new URL('../api/_popularIslands.ts', import.meta.url))
 const TOP_N = 40
 const CONCURRENCY = 3
 
-// Well-known creators (lower case). Epic's own islands are left out on purpose:
-// there are 14,000+ of them and Battle Royale itself isn't in this API.
+// Well-known creators (lower case). Epic's own modes are handled separately below.
 const SEED_CREATORS = [
   'ferins', 'hive', 'rvb', 'bullseye', 'moussamaps', 'heavyblue', 'goodgamers',
   'thepitland', 'foad', 'smuti', '3dh', 'jesgran', 'geerzy', 'nokit',
@@ -102,6 +104,16 @@ const epicCandidates = all.filter(
 )
 console.log(`Checking ${epicCandidates.length} Epic modes…`)
 const epicModes = (await withPeaks(epicCandidates)).sort((a, b) => b.peak24 - a.peak24)
+
+// Safety check: if Epic had a bad day (list cut short, most checks refused),
+// stop without touching the saved list rather than replace it with a poor one.
+if (all.length < 100_000 || results.length < 20 || !epicModes.some(m => m.code === 'experience_br')) {
+  console.error(
+    `\nNot saving: only ${all.length.toLocaleString()} islands listed, ${results.length} with data, ` +
+    `Battle Royale ${epicModes.some(m => m.code === 'experience_br') ? 'found' : 'missing'}. The current list is unchanged.`,
+  )
+  process.exit(1)
+}
 
 // 4. Keep the busiest and write the list.
 results.sort((a, b) => b.peak24 - a.peak24)

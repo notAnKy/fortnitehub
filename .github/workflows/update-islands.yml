@@ -1,0 +1,52 @@
+# Refreshes the tracked islands list (api/_popularIslands.ts) every Monday.
+# Runs scripts/update-popular-islands.mjs on GitHub's servers and commits the
+# new list only if it actually changed; Vercel then redeploys as for any push.
+# You can also start it by hand: GitHub → Actions → "Update tracked islands" → Run workflow.
+# No secrets needed: Epic's island API is public.
+
+name: Update tracked islands
+
+on:
+  schedule:
+    - cron: '0 5 * * 1' # Mondays at 05:00 UTC
+  workflow_dispatch:
+
+# Only allowed to change files in this repository, nothing else.
+permissions:
+  contents: write
+
+# Never run two at once.
+concurrency:
+  group: update-islands
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Uses only Node's built-in tools, so no npm install is needed.
+      # If Epic has a bad day the script stops without changing anything.
+      - name: Rebuild the list
+        run: node scripts/update-popular-islands.mjs
+
+      - name: Commit if the list changed
+        shell: bash
+        run: |
+          # Compare without line 1 (the "Generated on <date>" line), so a run
+          # that finds the same islands doesn't make a commit.
+          if cmp -s <(git show HEAD:api/_popularIslands.ts | tail -n +2) <(tail -n +2 api/_popularIslands.ts); then
+            echo "No changes to the tracked islands."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add api/_popularIslands.ts
+          git commit -m "Update tracked islands (automatic weekly refresh)"
+          git push
