@@ -2,7 +2,9 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { EPIC_MODES, POPULAR_ISLANDS } from './_popularIslands.js'
 import type { TrackedIsland } from './_popularIslands.js'
 
-// GET /api/live
+// GET /api/live?part=totals   fast (~1s): whole-game totals + chart
+// GET /api/live?part=tables   slower (~12s): Epic modes, top islands, top creators
+// GET /api/live               both together
 // Live Fortnite player numbers from Epic's public Ecosystem API (no key):
 //  - totals + chart: Epic's own whole-game numbers (/metrics/...):
 //      online   = everyone in Fortnite, lobby included (inClientPeakCCU)
@@ -56,25 +58,44 @@ const toSeries = (m: EcosystemMetrics | null) => {
     .filter(p => p.inMatch != null || p.online != null)
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET')
-    return res.status(405).json({ error: 'Method not allowed' })
-  }
-
+const sevenDaysAgo = () => {
   // Hourly data from 7 days back at 00:00 UTC (the furthest Epic allows).
   const from = new Date()
   from.setUTCDate(from.getUTCDate() - 7)
   from.setUTCHours(0, 0, 0, 0)
-  const fromParam = encodeURIComponent(from.toISOString())
+  return encodeURIComponent(from.toISOString())
+}
 
-  // 1. Whole-game totals (2 requests).
-  const ecosystem = Promise.all([
+// Whole-game totals and chart lines (2 requests to Epic).
+const getTotals = async () => {
+  const [minuteTotals, hourTotals] = await Promise.all([
     getJson<EcosystemMetrics>(`${API}/metrics/minute`),
-    getJson<EcosystemMetrics>(`${API}/metrics/hour?from=${fromParam}`),
+    getJson<EcosystemMetrics>(`${API}/metrics/hour?from=${sevenDaysAgo()}`),
   ])
+  const hourSeries = toSeries(minuteTotals)
+  const weekSeries = toSeries(hourTotals)
+  if (hourSeries.length === 0 && weekSeries.length === 0) return null
 
-  // 2. The modes and islands we track, a few at a time.
+  const dayAgo = Date.now() - 25 * 3600 * 1000
+  const daySeries = weekSeries.filter(p => new Date(p.t).getTime() >= dayAgo)
+  const peak = (series: typeof weekSeries) => {
+    const v = series.map(p => p.inMatch).filter((x): x is number => x != null)
+    return v.length ? Math.max(...v) : null
+  }
+
+  return {
+    totals: {
+      online: latestValue(minuteTotals?.inClientPeakCCU) ?? latestValue(hourTotals?.inClientPeakCCU),
+      inMatch: latestValue(minuteTotals?.inMatchPeakCCU) ?? latestValue(hourTotals?.inMatchPeakCCU),
+      peak24h: peak(daySeries),
+      peak7d: peak(weekSeries),
+    },
+    series: { hour: hourSeries, day: daySeries, week: weekSeries },
+  }
+}
+
+// The modes and islands we track (2 requests each, a few at a time).
+const getTables = async () => {
   const tracked: Tracked[] = [
     ...EPIC_MODES.map(i => ({ ...i, kind: 'epic' as const })),
     ...POPULAR_ISLANDS.map(i => ({ ...i, kind: 'island' as const })),
@@ -99,21 +120,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     })))
   }
 
-  const [minuteTotals, hourTotals] = await ecosystem
-  const hourSeries = toSeries(minuteTotals)
-  const weekSeries = toSeries(hourTotals)
-  const dayAgo = Date.now() - 25 * 3600 * 1000
-  const daySeries = weekSeries.filter(p => new Date(p.t).getTime() >= dayAgo)
-
   const withData = rows.filter(r => r.now != null)
-  if (withData.length === 0 && weekSeries.length === 0) {
-    res.setHeader('Cache-Control', 'no-store')
-    return res.status(502).json({ error: 'Epic player data is unavailable right now' })
-  }
+  if (withData.length === 0) return null
 
   const byNow = (a: { now: number | null }, b: { now: number | null }) => (b.now ?? -1) - (a.now ?? -1)
-  const epicModes = withData.filter(r => r.kind === 'epic').sort(byNow)
-  const islands = withData.filter(r => r.kind === 'island').sort(byNow)
 
   // Creators: everyone's tracked islands added up (Epic counts as one creator).
   const creatorMap = new Map<string, { creator: string; now: number; islands: number }>()
@@ -124,26 +134,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     c.islands++
     creatorMap.set(key, c)
   }
-  const creators = [...creatorMap.values()].sort((a, b) => b.now - a.now)
 
-  const peak = (series: typeof weekSeries) => {
-    const v = series.map(p => p.inMatch).filter((x): x is number => x != null)
-    return v.length ? Math.max(...v) : null
+  return {
+    tracked: { epicModes: EPIC_MODES.length, islands: POPULAR_ISLANDS.length },
+    epicModes: withData.filter(r => r.kind === 'epic').sort(byNow),
+    islands: withData.filter(r => r.kind === 'island').sort(byNow),
+    creators: [...creatorMap.values()].sort((a, b) => b.now - a.now).slice(0, 10),
+  }
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET')
+    return res.status(405).json({ error: 'Method not allowed' })
+  }
+
+  const part = req.query.part
+  if (part !== undefined && part !== 'totals' && part !== 'tables') {
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(400).json({ error: 'part must be "totals" or "tables"' })
+  }
+
+  const [totals, tables] = await Promise.all([
+    part === 'tables' ? undefined : getTotals(),
+    part === 'totals' ? undefined : getTables(),
+  ])
+
+  // Fail only if nothing that was asked for came back.
+  if (totals === null && tables === null || (part === 'totals' && !totals) || (part === 'tables' && !tables)) {
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(502).json({ error: 'Epic player data is unavailable right now' })
   }
 
   res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=${CACHE_SECONDS}`)
-  return res.status(200).json({
-    updatedAt: new Date().toISOString(),
-    tracked: { epicModes: EPIC_MODES.length, islands: POPULAR_ISLANDS.length },
-    totals: {
-      online: latestValue(minuteTotals?.inClientPeakCCU) ?? latestValue(hourTotals?.inClientPeakCCU),
-      inMatch: latestValue(minuteTotals?.inMatchPeakCCU) ?? latestValue(hourTotals?.inMatchPeakCCU),
-      peak24h: peak(daySeries),
-      peak7d: peak(weekSeries),
-    },
-    series: { hour: hourSeries, day: daySeries, week: weekSeries },
-    epicModes,
-    islands,
-    creators: creators.slice(0, 10),
-  })
+  return res.status(200).json({ updatedAt: new Date().toISOString(), ...totals, ...tables })
 }

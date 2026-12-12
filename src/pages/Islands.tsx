@@ -7,9 +7,10 @@ import {
   getIslandDaily,
   getIslandHourly,
   getIslandRecent,
-  getLive,
+  getLiveTables,
+  getLiveTotals,
 } from '../api/islandsApi'
-import type { IslandInfo, IslandMetrics, LiveData, MetricPoint } from '../api/islandsApi'
+import type { IslandInfo, IslandMetrics, LiveTables, LiveTotals, MetricPoint } from '../api/islandsApi'
 import LineChart from '../components/ui/LineChart'
 import StatPanel from '../components/ui/StatPanel'
 import {
@@ -163,37 +164,25 @@ const LIVE_RANGES = [['hour', '1H'], ['day', '1D'], ['week', '1W']] as const
 const ONLINE_COLOR = '#ffe14d'
 const IN_MATCH_COLOR = '#4ade80'
 
-const LiveDashboard = ({ live, loading, failed, onOpen }: {
-  live: LiveData | null
-  loading: boolean
-  failed: boolean
-  onOpen: (code: string) => void
-}) => {
+// Something loaded from our API: the data once it's here, and whether it's
+// still loading or failed (a refresh that fails keeps the old data).
+interface Loadable<T> { data: T | null; loading: boolean; failed: boolean }
+
+const PanelMessage = ({ text }: { text: string }) => (
+  <p className="rounded-xl border border-white/8 bg-[#17181d] py-12 text-center text-sm text-white/45">{text}</p>
+)
+
+const LiveTotalsPanel = ({ data }: { data: LiveTotals }) => {
   const [range, setRange] = useState<LiveRange>('day')
-  const [allIslands, setAllIslands] = useState(false)
-
-  if (loading && !live) return <Spinner text="Asking Epic for live numbers…" />
-  if (failed && !live) {
-    return (
-      <p className="py-16 text-center text-sm text-white/45">
-        Live numbers aren't available right now. You can still search any island code above.
-      </p>
-    )
-  }
-  if (!live) return null
-
-  const series = live.series[range]
+  const series = data.series[range]
   const tiles = [
-    { label: 'Online now',             value: live.totals.online,  color: ONLINE_COLOR },
-    { label: 'In-match now',           value: live.totals.inMatch, color: IN_MATCH_COLOR },
-    { label: '24-hour in-match peak',  value: live.totals.peak24h, color: '#a78bfa' },
-    { label: '7-day in-match peak',    value: live.totals.peak7d,  color: '#00d4ff' },
+    { label: 'Online now',             value: data.totals.online,  color: ONLINE_COLOR },
+    { label: 'In-match now',           value: data.totals.inMatch, color: IN_MATCH_COLOR },
+    { label: '24-hour in-match peak',  value: data.totals.peak24h, color: '#a78bfa' },
+    { label: '7-day in-match peak',    value: data.totals.peak7d,  color: '#00d4ff' },
   ]
-  const islands = allIslands ? live.islands : live.islands.slice(0, 10)
 
   return (
-    <div className="space-y-3">
-      {/* Big numbers + chart */}
       <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
         <div className="grid grid-cols-2 gap-y-5 px-4 pt-6 pb-2 md:grid-cols-4">
           {tiles.map(t => (
@@ -229,10 +218,19 @@ const LiveDashboard = ({ live, loading, failed, onOpen }: {
         </div>
         <p className="border-t border-white/6 px-4 py-3 text-xs leading-relaxed text-white/40">
           Official numbers from Epic for the whole game. Online counts everyone in Fortnite, lobby included; in-match
-          counts everyone in a game on any mode or island. Epic keeps 7 days of history. Updated {minutesAgo(live.updatedAt)}.
+          counts everyone in a game on any mode or island. Epic keeps 7 days of history. Updated {minutesAgo(data.updatedAt)}.
         </p>
       </section>
+  )
+}
 
+const LiveTablesPanel = ({ data, onOpen }: { data: LiveTables; onOpen: (code: string) => void }) => {
+  const [allIslands, setAllIslands] = useState(false)
+  const live = data
+  const islands = allIslands ? live.islands : live.islands.slice(0, 10)
+
+  return (
+    <>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <RankTable
           title="Epic modes"
@@ -275,9 +273,31 @@ const LiveDashboard = ({ live, loading, failed, onOpen }: {
           </button>
         )}
       />
-    </div>
+    </>
   )
 }
+
+// The page's default view. The totals and chart arrive in about a second;
+// the tables take longer, so each part shows as soon as it's ready.
+const LiveDashboard = ({ totals, tables, onOpen }: {
+  totals: Loadable<LiveTotals>
+  tables: Loadable<LiveTables>
+  onOpen: (code: string) => void
+}) => (
+  <div className="space-y-3">
+    {totals.data
+      ? <LiveTotalsPanel data={totals.data} />
+      : totals.loading
+        ? <Spinner text="Asking Epic for live numbers…" />
+        : <PanelMessage text="Live player numbers aren't available right now. Try again in a moment." />}
+
+    {tables.data
+      ? <LiveTablesPanel data={tables.data} onOpen={onOpen} />
+      : tables.loading
+        ? <Spinner text="Ranking Epic modes and top islands…" />
+        : <PanelMessage text="The rankings aren't available right now. You can still search any island code above." />}
+  </div>
+)
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -291,19 +311,22 @@ const Islands = () => {
   const [range, setRange] = useState<Range>('day')
   const [recent, setRecent] = useState<RecentIsland[]>(loadRecent)
   const requestId = useRef(0)
-  const [live, setLive] = useState<LiveData | null>(null)
-  const [liveLoading, setLiveLoading] = useState(true)
-  const [liveFailed, setLiveFailed] = useState(false)
+  const [totals, setTotals] = useState<Loadable<LiveTotals>>({ data: null, loading: true, failed: false })
+  const [tables, setTables] = useState<Loadable<LiveTables>>({ data: null, loading: true, failed: false })
 
-  // Live numbers: load now, then refresh every 5 minutes while the tab is open
-  // (Vercel serves them from cache, so this costs Epic nothing extra).
-  // State is only set after the request finishes.
+  // Live numbers: load both parts separately (so the fast totals don't wait for
+  // the tables), then refresh every 5 minutes while the tab is open. Vercel
+  // serves them from cache, so this costs Epic nothing extra.
+  // State is only set after each request finishes.
   useEffect(() => {
-    const load = () =>
-      getLive()
-        .then(data => { setLive(data); setLiveFailed(false) })
-        .catch(() => setLiveFailed(true))
-        .finally(() => setLiveLoading(false))
+    const load = () => {
+      getLiveTotals()
+        .then(data => setTotals({ data, loading: false, failed: false }))
+        .catch(() => setTotals(prev => ({ ...prev, loading: false, failed: true })))
+      getLiveTables()
+        .then(data => setTables({ data, loading: false, failed: false }))
+        .catch(() => setTables(prev => ({ ...prev, loading: false, failed: true })))
+    }
     load()
     const timer = setInterval(() => { if (!document.hidden) load() }, LIVE_REFRESH_MS)
     return () => clearInterval(timer)
@@ -458,7 +481,7 @@ const Islands = () => {
         )}
 
         {!result && !loading && (
-          <LiveDashboard live={live} loading={liveLoading} failed={liveFailed} onOpen={open} />
+          <LiveDashboard totals={totals} tables={tables} onOpen={open} />
         )}
 
         {!result && !loading && !error && (

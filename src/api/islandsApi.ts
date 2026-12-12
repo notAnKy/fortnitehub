@@ -97,18 +97,27 @@ export interface LiveRow {
 
 export interface LiveCreator { creator: string; now: number; islands: number }
 
-export interface LiveData {
+export interface LiveTotals {
   updatedAt: string
-  tracked: { epicModes: number; islands: number }
   totals: { online: number | null; inMatch: number | null; peak24h: number | null; peak7d: number | null }
   series: { hour: LivePoint[]; day: LivePoint[]; week: LivePoint[] }
+}
+
+export interface LiveTables {
+  updatedAt: string
+  tracked: { epicModes: number; islands: number }
   epicModes: LiveRow[]
   islands: LiveRow[]
   creators: LiveCreator[]
 }
 
-export const getLive = async (): Promise<LiveData> => {
-  const res = await fetch('/api/live', { signal: AbortSignal.timeout(45_000) })
-  if (!res.ok) throw new Error(`Live numbers request failed (${res.status})`)
-  return res.json() as Promise<LiveData>
+const getLivePart = async <T>(part: 'totals' | 'tables'): Promise<T> => {
+  const res = await fetch(`/api/live?part=${part}`, { signal: AbortSignal.timeout(45_000) })
+  if (!res.ok) throw new Error(`Live ${part} request failed (${res.status})`)
+  return res.json() as Promise<T>
 }
+
+// Whole-game numbers and chart: fast (~1 second).
+export const getLiveTotals = () => getLivePart<LiveTotals>('totals')
+// Epic modes, top islands and top creators: slower (~12 seconds uncached).
+export const getLiveTables = () => getLivePart<LiveTables>('tables')
