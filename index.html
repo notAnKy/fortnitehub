@@ -4,26 +4,41 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/vbuck.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FNHub — Fortnite Companion App</title>
+    <title>Fortnite Item Shop Today | FNHub</title>
 
-    <!-- SEO -->
-    <meta name="description" content="Browse the Fortnite Item Shop, Battle Royale map, cosmetics, player stats, news and game modes — all in one place." />
+    <!-- SEO (each page replaces these with its own when it loads) -->
+    <meta name="description" content="Today's Fortnite Item Shop with V-Bucks prices, what's new and what's leaving soon, plus every Fortnite cosmetic, the interactive map, player stats, news and game modes." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://fortnitehub.vercel.app/" />
 
     <!-- Discord / WhatsApp / Facebook preview -->
-    <meta property="og:title" content="FNHub — Fortnite Companion App" />
-    <meta property="og:description" content="Browse the Fortnite Item Shop, Battle Royale map, cosmetics, player stats, news and game modes." />
-    <meta property="og:url" content="https://fortnitehub.vercel.app" />
+    <meta property="og:site_name" content="FNHub" />
+    <meta property="og:title" content="Fortnite Item Shop Today | FNHub" />
+    <meta property="og:description" content="Today's Fortnite Item Shop, every cosmetic, the interactive map, player stats, news and game modes." />
+    <meta property="og:url" content="https://fortnitehub.vercel.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://fortnitehub.vercel.app/preview.png" />
 
     <!-- Twitter card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="FNHub — Fortnite Companion App" />
-    <meta name="twitter:description" content="Browse the Fortnite Item Shop, map, cosmetics, player stats and more." />
+    <meta name="twitter:title" content="Fortnite Item Shop Today | FNHub" />
+    <meta name="twitter:description" content="Today's Fortnite Item Shop, every cosmetic, the map, player stats and more." />
     <meta name="twitter:image" content="https://fortnitehub.vercel.app/preview.png" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>FNHub — Fortnite Item Shop Today</h1>
+      <p>FNHub needs JavaScript to show today's Fortnite Item Shop. Pages:</p>
+      <ul>
+        <li><a href="/">Fortnite Item Shop</a></li>
+        <li><a href="/cosmetics">Fortnite Cosmetics</a></li>
+        <li><a href="/map">Fortnite Map</a></li>
+        <li><a href="/stats">Fortnite Stats</a></li>
+        <li><a href="/news">Fortnite News</a></li>
+        <li><a href="/playlists">Fortnite Game Modes</a></li>
+      </ul>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

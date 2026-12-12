@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePageMeta } from '../hooks/usePageMeta'
 import { useSearchParams } from 'react-router-dom'
 import { getPlayerStats, StatsError } from '../api/fortniteApi'
 import type { StatsErrorCode } from '../api/fortniteApi'
@@ -232,13 +233,23 @@ const Stats = () => {
   const o = current?.overall
   const lastPlayed = shortDate(data?.stats?.all?.overall?.lastModified)
 
+  usePageMeta(data
+    ? {
+        title: `${data.account.name} Fortnite Stats – Wins, K/D & Kills | FNHub`,
+        description: `${data.account.name}'s Fortnite stats: wins, kills, K/D ratio, matches and win rate by mode and input, for ${timeWindow === 'season' ? 'this season' : 'lifetime'}.`,
+      }
+    : {
+        title: 'Fortnite Stats Tracker – Wins, K/D & Kills | FNHub',
+        description: 'Look up any Fortnite player on Epic Games, PlayStation or Xbox: wins, kills, K/D ratio, matches and win rate, lifetime or this season.',
+      })
+
   return (
     <div className="min-h-screen bg-[#0e0f13] text-white">
 
       {/* ── Header + search ── */}
       <header className="px-4 pt-7 pb-6 md:pt-9 md:pb-8 text-center border-b border-white/6">
         <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
-          Player Stats
+          Fortnite Player Stats
         </h1>
         <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
           Epic Games · PlayStation · Xbox

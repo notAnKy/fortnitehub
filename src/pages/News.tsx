@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { usePageMeta } from '../hooks/usePageMeta'
 import { getNews } from '../api/fortniteApi'
 import { useEscape } from '../hooks/useEscape'
 import type { NewsData, NewsMessage, NewsMotd, NewsSection } from '../types/fortnite'
@@ -202,13 +203,18 @@ const News = () => {
 
   const closeArticle = useCallback(() => setSelected(null), [])
 
+  usePageMeta({
+    title: 'Fortnite News – Latest Updates & Announcements | FNHub',
+    description: 'The latest Fortnite news straight from the game: new seasons, events, game modes and announcements for Battle Royale and Save the World.',
+  })
+
   return (
     <div className="min-h-screen bg-[#0e0f13] text-white">
 
       {/* ── Header ── */}
       <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
         <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
-          News
+          Fortnite News
         </h1>
         <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
           {updated ? `Updated ${updated}` : 'The latest from the island'}

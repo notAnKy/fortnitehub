@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePageMeta } from '../hooks/usePageMeta'
 import type { ReactNode } from 'react'
 import { getMap } from '../api/fortniteApi'
 import {
@@ -274,6 +275,11 @@ const MapPage = () => {
   const transition = animate ? 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
   const cursor = tool !== 'none' ? 'cursor-crosshair' : dragging ? 'cursor-grabbing' : 'cursor-grab'
 
+  usePageMeta({
+    title: 'Fortnite Map – Interactive Battle Royale Map | FNHub',
+    description: 'Interactive Fortnite Battle Royale map with every named location and landmark, the map grid, a distance tool and drop pins to plan your landing.',
+  })
+
   return (
     <div
       ref={viewportRef}
@@ -289,6 +295,8 @@ const MapPage = () => {
         zoomAt(2, e.clientX - r.left, e.clientY - r.top, true)
       }}
     >
+      <h1 className="sr-only">Fortnite Battle Royale Map</h1>
+
       {/* ── The map ── */}
       {data && S > 0 && (
         <div

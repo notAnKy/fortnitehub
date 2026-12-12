@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { usePageMeta } from '../hooks/usePageMeta'
 import { useSearchParams } from 'react-router-dom'
 import { getAllCosmetics, getNewCosmetics } from '../api/fortniteApi'
 import CosmeticCard from '../components/cosmetics/CosmeticCard'
@@ -259,13 +260,26 @@ const Cosmetics = () => {
 
   const activeFilterCount = rarities.size + (chapter ? 1 : 0) + (sort !== 'newest' ? 1 : 0)
 
+  // A shared item link gets its own title and description (shows in link previews and tabs).
+  usePageMeta(selected
+    ? {
+        title: `${selected.name} – Fortnite ${selected.kind === 'track' ? 'Jam Track' : selected.typeLabel} | FNHub`,
+        description: selected.kind === 'track'
+          ? `${selected.name} by ${selected.track?.artist ?? 'unknown artist'}: Fortnite Jam Track details, BPM, length and difficulty.`
+          : `${selected.name}${selected.rarity ? ` (${selected.rarity.displayValue})` : ''} Fortnite ${selected.typeLabel.toLowerCase()}${selected.description ? `: ${selected.description.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')}` : ''}. Styles, set, release date and more.`,
+      }
+    : {
+        title: 'Fortnite Cosmetics – All Skins, Emotes, Pickaxes & Jam Tracks | FNHub',
+        description: 'Browse every Fortnite cosmetic: 20,000+ skins, emotes, pickaxes, back blings, gliders, Jam Tracks, cars and LEGO kits. Search, filter by rarity and see styles.',
+      })
+
   return (
     <div className="min-h-screen bg-[#0e0f13] text-white">
 
       {/* ── Header ── */}
       <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
         <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
-          Cosmetics
+          Fortnite Cosmetics
         </h1>
         <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
           {libraryLoading

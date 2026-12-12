@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { usePageMeta } from '../hooks/usePageMeta'
 import { useItemShop } from '../hooks/useItemShop'
 import ShopItemCard from '../components/shop/ShopItem'
 import { FilterCheckbox, FilterDialog, FilterHeading, FilterOption } from '../components/ui/FilterDialog'
@@ -179,13 +180,20 @@ const Shop = () => {
     { value: 'leaving', label: 'Leaving Soon' },
   ]
 
+  // The shop changes at 00:00 UTC, so the date in the title follows UTC too.
+  const shopDate = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  usePageMeta({
+    title: `Fortnite Item Shop Today – ${shopDate} | FNHub`,
+    description: `Today's Fortnite Item Shop for ${shopDate}: every skin, emote, bundle and Jam Track with V-Bucks prices, what's new and what's leaving soon. Updated daily at 00:00 UTC.`,
+  })
+
   return (
     <div className="min-h-screen bg-[#0e0f13] text-white">
 
       {/* ── Header (compact) ── */}
       <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
         <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
-          Item Shop
+          Fortnite Item Shop
         </h1>
         <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
           {today}

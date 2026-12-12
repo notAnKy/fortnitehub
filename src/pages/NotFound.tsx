@@ -1,7 +1,14 @@
 import { useNavigate } from 'react-router-dom'
+import { usePageMeta } from '../hooks/usePageMeta'
 
 const NotFound = () => {
   const navigate = useNavigate()
+
+  usePageMeta({
+    title: 'Page Not Found | FNHub',
+    description: 'This page does not exist. Head back to the Fortnite Item Shop.',
+    noindex: true,
+  })
 
   return (
     <div

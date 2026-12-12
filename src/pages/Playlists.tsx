@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { usePageMeta } from '../hooks/usePageMeta'
 import { getPlaylists } from '../api/fortniteApi'
 import { useEscape } from '../hooks/useEscape'
 import { GROUPS, buildGameModes } from '../lib/playlists'
@@ -173,13 +174,18 @@ const Playlists = () => {
 
   const closeModal = useCallback(() => setSelected(null), [])
 
+  usePageMeta({
+    title: 'Fortnite Game Modes – All Playlists | FNHub',
+    description: 'Every Fortnite game mode in one place: Battle Royale, Zero Build, Reload, Blitz Royale, Fortnite OG, Ranked, Rocket Racing, LEGO Fortnite and limited-time modes.',
+  })
+
   return (
     <div className="min-h-screen bg-[#0e0f13] text-white">
 
       {/* ── Header ── */}
       <header className="px-4 pt-7 pb-5 md:pt-9 md:pb-6 text-center">
         <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
-          Game Modes
+          Fortnite Game Modes
         </h1>
         <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
           {loading ? 'Loading modes…' : `${filtered.length} modes`}
