@@ -50,6 +50,8 @@ A clean, fast Fortnite companion site built with **React**, **TypeScript** and *
 - Shareable links such as `/stats?name=Ninja&time=season`
 
 ### Player Count (Islands)
+![Player Count](./screenshots/players.png)
+
 - **Live player count**: Epic's official whole-game numbers: online now (lobby included), in-match now, 24-hour and 7-day peaks, and a 1 hour / 1 day / 1 week chart
 - **Epic modes** (Battle Royale, Reload, LEGO Fortnite, Blitz, Save the World…), **top creators** and **top islands right now**, each with players now and 24h peak
 - **Top islands by genre**: Epic's hourly ranking for 13 genres (Horror, Shooter, Party & Mini Games…), and island pages show badges like "#1 in Horror"
@@ -57,6 +59,8 @@ A clean, fast Fortnite companion site built with **React**, **TypeScript** and *
 - Data from Epic's official Fortnite Ecosystem API (free, no key)
 
 ### Status
+![Status](./screenshots/status.png)
+
 - **Is Fortnite down?** Servers online / issues / down, login queue on or off, and scheduled update downtime
 - All 9 Fortnite services (Login, Matchmaking, Item Shop…) and an uptime history (24h / 7d / 30d / 90d) with the outages and update downtimes behind it
 - From Epic's official status page (`status.epicgames.com`) and login waiting room, served by `/api/status` (cached 1 minute)
