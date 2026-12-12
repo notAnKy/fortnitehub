@@ -52,6 +52,7 @@ A clean, fast Fortnite companion site built with **React**, **TypeScript** and *
 ### Player Count (Islands)
 - **Live player count**: Epic's official whole-game numbers: online now (lobby included), in-match now, 24-hour and 7-day peaks, and a 1 hour / 1 day / 1 week chart
 - **Epic modes** (Battle Royale, Reload, LEGO Fortnite, Blitz, Save the World…), **top creators** and **top islands right now**, each with players now and 24h peak
+- **Top islands by genre**: Epic's hourly ranking for 13 genres (Horror, Shooter, Party & Mini Games…), and island pages show badges like "#1 in Horror"
 - Search any island code (or paste its fortnite.com link) for players now, peak players, plays, minutes played, retention and a 24-hour / 7-day player chart
 - Data from Epic's official Fortnite Ecosystem API (free, no key)
 
@@ -185,7 +186,7 @@ src/
 | `GET /v2/stats/br/v2` | Player stats (needs the API key) |
 | `GET /v2/news` | News |
 | `GET /v1/playlists` | Game modes |
-| Epic Ecosystem API (`api.fortnite.com/ecosystem/v1`) | Player Count page (called directly, and by `/api/live`) |
+| Epic Ecosystem API (`api.fortnite.com/ecosystem/v1`) | Player Count page (called directly, and by `/api/live` and `/api/genres`) |
 
 ---
 

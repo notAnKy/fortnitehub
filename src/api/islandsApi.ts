@@ -121,3 +121,44 @@ const getLivePart = async <T>(part: 'totals' | 'tables'): Promise<T> => {
 export const getLiveTotals = () => getLivePart<LiveTotals>('totals')
 // Epic modes, top islands and top creators: slower (~12 seconds uncached).
 export const getLiveTables = () => getLivePart<LiveTables>('tables')
+
+// ── Genre rankings (Epic re-ranks every genre each hour) ─────────────────────
+
+export interface Genre { slug: string; name: string }
+
+export interface GenreIsland {
+  rank: number
+  code: string
+  title: string
+  creator: string
+  now: number | null
+  peak24: number | null
+}
+
+export interface GenreTop {
+  slug: string
+  updatedAt: string
+  snapshot: string | null
+  total: number | null
+  islands: GenreIsland[]
+}
+
+export interface IslandGenreRank { genreSlug: string; genre: string; rank: number }
+
+const getOwnJson = async <T>(url: string): Promise<T> => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(45_000) })
+  if (!res.ok) throw new Error(`Request failed (${res.status})`)
+  return res.json() as Promise<T>
+}
+
+// Our cached endpoint (api/genres.ts).
+export const getGenres = () => getOwnJson<{ genres: Genre[] }>('/api/genres').then(d => d.genres)
+export const getGenreTop = (slug: string) => getOwnJson<GenreTop>(`/api/genres?slug=${encodeURIComponent(slug)}`)
+
+// An island's current place in each of its genres, straight from Epic.
+export const getIslandRankings = async (code: string): Promise<IslandGenreRank[]> => {
+  const data = await getJson<{ data?: { genres?: IslandGenreRank[] }[] }>(
+    `${BASE}/islands/${encodeURIComponent(code)}/rankings`,
+  )
+  return data.data?.[0]?.genres ?? []
+}

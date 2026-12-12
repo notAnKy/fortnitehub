@@ -6,11 +6,14 @@ import {
   getIsland,
   getIslandDaily,
   getIslandHourly,
+  getGenreTop,
+  getGenres,
+  getIslandRankings,
   getIslandRecent,
   getLiveTables,
   getLiveTotals,
 } from '../api/islandsApi'
-import type { IslandInfo, IslandMetrics, LiveTables, LiveTotals, MetricPoint } from '../api/islandsApi'
+import type { Genre, GenreTop, IslandGenreRank, IslandInfo, IslandMetrics, LiveTables, LiveTotals, MetricPoint } from '../api/islandsApi'
 import LineChart from '../components/ui/LineChart'
 import StatPanel from '../components/ui/StatPanel'
 import {
@@ -29,7 +32,16 @@ import type { RecentIsland } from '../lib/islands'
 const CONTAINER = 'max-w-370 mx-auto px-4 sm:px-8 lg:px-14'
 
 type Range = 'day' | 'week'
-interface IslandResult { info: IslandInfo; hourly: IslandMetrics; daily: IslandMetrics; recent: IslandMetrics | null }
+interface IslandResult {
+  info: IslandInfo
+  hourly: IslandMetrics
+  daily: IslandMetrics
+  recent: IslandMetrics | null
+  ranks: IslandGenreRank[]
+}
+
+// Genre places worth showing on an island page (Epic ranks thousands per genre).
+const BADGE_MAX_RANK = 100
 
 // The hourly data covers 7 days; these are the points from the last 24 hours.
 const lastDay = (points?: MetricPoint[]) => {
@@ -99,23 +111,36 @@ interface RankRow {
   onOpen?: () => void
 }
 
-const RankTable = ({ title, subtitle, rows, showPeak = true, footer }: {
+const RankTable = ({ title, subtitle, rows, showPeak = true, toolbar, footer }: {
   title: string
   subtitle: string
   rows: RankRow[]
   showPeak?: boolean
+  toolbar?: React.ReactNode // shown under the title, e.g. a genre picker
   footer?: React.ReactNode
-}) => (
+}) => {
+  const columns = (
+    <div className="hidden gap-6 pr-1 font-display text-xs font-bold uppercase tracking-wide text-white/45 sm:flex">
+      <span className="w-24 text-right">Players now</span>
+      {showPeak && <span className="w-24 text-right">24h peak</span>}
+    </div>
+  )
+  return (
   <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
-    <div className="flex flex-wrap items-end justify-between gap-2 border-b border-white/6 px-4 py-3.5">
-      <div>
-        <h2 className="font-display text-2xl font-extrabold uppercase leading-none md:text-3xl">{title}</h2>
-        <p className="mt-1 text-xs text-white/40">{subtitle}</p>
+    <div className="border-b border-white/6 px-4 py-3.5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl font-extrabold uppercase leading-none md:text-3xl">{title}</h2>
+          <p className="mt-1 text-xs text-white/40">{subtitle}</p>
+        </div>
+        {!toolbar && columns}
       </div>
-      <div className="hidden gap-6 pr-1 font-display text-xs font-bold uppercase tracking-wide text-white/45 sm:flex">
-        <span className="w-24 text-right">Players now</span>
-        {showPeak && <span className="w-24 text-right">24h peak</span>}
-      </div>
+      {toolbar && (
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0 flex-1">{toolbar}</div>
+          {columns}
+        </div>
+      )}
     </div>
     <ol>
       {rows.map((row, i) => {
@@ -154,7 +179,8 @@ const RankTable = ({ title, subtitle, rows, showPeak = true, footer }: {
     </ol>
     {footer}
   </section>
-)
+  )
+}
 
 // ── Live dashboard (the page's default view) ─────────────────────────────────
 
@@ -277,6 +303,72 @@ const LiveTablesPanel = ({ data, onOpen }: { data: LiveTables; onOpen: (code: st
   )
 }
 
+// ── Top islands by genre ─────────────────────────────────────────────────────
+
+const DEFAULT_GENRE = 'party-mini-games'
+
+// `ready` holds the ranking back until the tables above have loaded, so the
+// two don't ask Epic for lots of data at the same moment.
+const GenreRankings = ({ ready, onOpen }: { ready: boolean; onOpen: (code: string) => void }) => {
+  const [genres, setGenres] = useState<Genre[] | null>(null)
+  const [slug, setSlug] = useState(DEFAULT_GENRE)
+  const [tops, setTops] = useState<Record<string, GenreTop | 'failed'>>({})
+
+  // Genre list once; state is only set after the request finishes.
+  useEffect(() => {
+    getGenres().then(setGenres).catch(() => setGenres([]))
+  }, [])
+
+  // Each genre's top 10 the first time it's picked (kept for the visit).
+  const top = tops[slug]
+  useEffect(() => {
+    if (top || !ready) return
+    getGenreTop(slug)
+      .then(data => setTops(prev => ({ ...prev, [slug]: data })))
+      .catch(() => setTops(prev => ({ ...prev, [slug]: 'failed' })))
+  }, [slug, top, ready])
+
+  if (genres && genres.length === 0) return null // genre list unavailable: hide the section
+  const name = genres?.find(g => g.slug === slug)?.name ?? ''
+  const data = top && top !== 'failed' ? top : null
+
+  return (
+    <RankTable
+      title="Top islands by genre"
+      subtitle={data?.total
+        ? `Epic's hourly ranking of ${formatNumber(data.total)} ${name} islands`
+        : "Epic's hourly ranking for each genre"}
+      toolbar={genres && (
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+          {genres.map(g => (
+            <button
+              key={g.slug}
+              type="button"
+              onClick={() => setSlug(g.slug)}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                g.slug === slug ? 'bg-white text-black' : 'bg-white/6 text-white/75 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {g.name}
+            </button>
+          ))}
+        </div>
+      )}
+      rows={(data?.islands ?? []).map(island => ({
+        key: island.code,
+        title: island.title,
+        sub: island.creator ? `by ${island.creator} · ${island.code}` : island.code,
+        now: island.now,
+        peak: island.peak24,
+        onOpen: () => onOpen(island.code),
+      }))}
+      footer={!data && (top === 'failed'
+        ? <p className="py-10 text-center text-sm text-white/45">This genre's ranking isn't available right now.</p>
+        : <Spinner text="Loading genre ranking…" />)}
+    />
+  )
+}
+
 // The page's default view. The totals and chart arrive in about a second;
 // the tables take longer, so each part shows as soon as it's ready.
 const LiveDashboard = ({ totals, tables, onOpen }: {
@@ -296,6 +388,8 @@ const LiveDashboard = ({ totals, tables, onOpen }: {
       : tables.loading
         ? <Spinner text="Ranking Epic modes and top islands…" />
         : <PanelMessage text="The rankings aren't available right now. You can still search any island code above." />}
+
+    <GenreRankings ready={!tables.loading} onOpen={onOpen} />
   </div>
 )
 
@@ -344,14 +438,15 @@ const Islands = () => {
   // State is only set after the awaits, so this is safe to start from an effect.
   const fetchIsland = async (id: number, code: string) => {
     try {
-      const [info, hourly, daily, recent] = await Promise.all([
+      const [info, hourly, daily, recent, ranks] = await Promise.all([
         getIsland(code),
         getIslandHourly(code),
         getIslandDaily(code),
         getIslandRecent(code).catch(() => null), // nice to have, not essential
+        getIslandRankings(code).catch(() => []), // nice to have, not essential
       ])
       if (id !== requestId.current) return
-      setResult({ info, hourly, daily, recent })
+      setResult({ info, hourly, daily, recent, ranks })
       setError(null)
       setRecent(prev => saveRecent(prev, { code: info.code, title: info.title ?? info.code }))
     } catch (e: unknown) {
@@ -523,6 +618,19 @@ const Islands = () => {
                   {info.createdIn && !isEpic && (
                     <span className="rounded-md bg-white/8 px-2 py-0.5 text-xs font-semibold text-white/75">Made in {info.createdIn}</span>
                   )}
+                  {(result.ranks ?? [])
+                    .filter(r => r.rank <= BADGE_MAX_RANK)
+                    .map(r => (
+                      <span
+                        key={r.genreSlug}
+                        className={`rounded-md px-2 py-0.5 text-xs font-bold ${
+                          r.rank <= 10 ? 'bg-[#ffe14d] text-black' : 'bg-[#ffe14d]/15 text-[#ffe14d]'
+                        }`}
+                        title="Epic's hourly genre ranking"
+                      >
+                        #{r.rank} in {r.genre}
+                      </span>
+                    ))}
                   {(info.tags ?? []).slice(0, 6).map(t => (
                     <span key={t} className="rounded-md bg-[#00d4ff]/12 px-2 py-0.5 text-xs font-semibold capitalize text-[#7fe8ff]">{t}</span>
                   ))}

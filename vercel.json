@@ -35,6 +35,9 @@
   "functions": {
     "api/live.ts": {
       "maxDuration": 60
+    },
+    "api/genres.ts": {
+      "maxDuration": 60
     }
   }
 }

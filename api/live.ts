@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { EPIC_MODES, POPULAR_ISLANDS } from './_popularIslands.js'
 import type { TrackedIsland } from './_popularIslands.js'
+import { API, getIslandPlayers, getJson, latestValue, mapLimited } from './_epic.js'
+import type { Point } from './_epic.js'
 
 // GET /api/live?part=totals   fast (~1s): whole-game totals + chart
 // GET /api/live?part=tables   slower (~12s): Epic modes, top islands, top creators
@@ -15,36 +17,10 @@ import type { TrackedIsland } from './_popularIslands.js'
 // Cached on Vercel's CDN for 10 minutes, so Epic is asked the same few requests
 // every 10 minutes no matter how many people visit.
 
-const API = 'https://api.fortnite.com/ecosystem/v1'
 const CONCURRENCY = 4
 const CACHE_SECONDS = 600
 
-interface Point { value: number | null; timestamp: string }
 interface Tracked extends TrackedIsland { kind: 'epic' | 'island' }
-
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-
-const getJson = async <T>(url: string): Promise<T | null> => {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await sleep(500 * attempt)
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(8_000) })
-      if (res.status === 404) return null
-      if (res.ok) return await res.json() as T
-    } catch { /* retry */ }
-  }
-  return null
-}
-
-const latestValue = (points: Point[] = []) => {
-  for (let i = points.length - 1; i >= 0; i--) if (points[i].value != null) return points[i].value
-  return null
-}
-
-const maxValue = (points: Point[] = []) => {
-  const v = points.map(p => p.value).filter((x): x is number => x != null)
-  return v.length ? Math.max(...v) : null
-}
 
 interface EcosystemMetrics { inMatchPeakCCU?: Point[]; inClientPeakCCU?: Point[] }
 
@@ -100,25 +76,13 @@ const getTables = async () => {
     ...EPIC_MODES.map(i => ({ ...i, kind: 'epic' as const })),
     ...POPULAR_ISLANDS.map(i => ({ ...i, kind: 'island' as const })),
   ]
-  const rows = []
-  for (let i = 0; i < tracked.length; i += CONCURRENCY) {
-    const batch = tracked.slice(i, i + CONCURRENCY)
-    rows.push(...await Promise.all(batch.map(async island => {
-      const code = encodeURIComponent(island.code)
-      const [minute, hour] = await Promise.all([
-        getJson<{ peakCCU?: Point[] }>(`${API}/islands/${code}/metrics/minute`),
-        getJson<{ peakCCU?: Point[] }>(`${API}/islands/${code}/metrics/hour`), // last 24 hours
-      ])
-      return {
-        code: island.code,
-        title: island.title,
-        creator: island.creator,
-        kind: island.kind,
-        now: latestValue(minute?.peakCCU) ?? latestValue(hour?.peakCCU),
-        peak24: maxValue(hour?.peakCCU),
-      }
-    })))
-  }
+  const rows = await mapLimited(tracked, CONCURRENCY, async island => ({
+    code: island.code,
+    title: island.title,
+    creator: island.creator,
+    kind: island.kind,
+    ...await getIslandPlayers(island.code),
+  }))
 
   const withData = rows.filter(r => r.now != null)
   if (withData.length === 0) return null
