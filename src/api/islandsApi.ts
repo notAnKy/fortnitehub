@@ -36,11 +36,25 @@ export interface IslandMetrics {
 
 export class IslandNotFoundError extends Error {}
 
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+// Epic sometimes refuses a request for a moment when it's busy (429 or a
+// network error). Try up to 3 times with a short pause before giving up.
 const getJson = async <T>(url: string): Promise<T> => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) })
-  if (res.status === 404) throw new IslandNotFoundError('Island not found')
-  if (!res.ok) throw new Error(`Island request failed (${res.status})`)
-  return res.json() as Promise<T>
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await sleep(700 * attempt)
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+      if (res.status === 404) throw new IslandNotFoundError('Island not found')
+      if (res.ok) return await (res.json() as Promise<T>)
+      lastError = new Error(`Island request failed (${res.status})`)
+    } catch (e) {
+      if (e instanceof IslandNotFoundError) throw e
+      lastError = e
+    }
+  }
+  throw lastError
 }
 
 export const getIsland = (code: string) =>
@@ -57,4 +71,26 @@ export const getIslandDaily = (code: string) => {
   from.setUTCHours(0, 0, 0, 0)
   const params = new URLSearchParams({ from: from.toISOString() })
   return getJson<IslandMetrics>(`${BASE}/islands/${encodeURIComponent(code)}/metrics/day?${params}`)
+}
+
+// ── Top islands (our own cached endpoint, see api/islands-top.ts) ────────────
+
+export interface TopIsland {
+  code: string
+  title: string
+  creator: string
+  now: number | null
+  peak24: number | null
+}
+
+export interface TopIslands {
+  updatedAt: string
+  tracked: number
+  islands: TopIsland[]
+}
+
+export const getTopIslands = async (): Promise<TopIslands> => {
+  const res = await fetch('/api/islands-top', { signal: AbortSignal.timeout(30_000) })
+  if (!res.ok) throw new Error(`Top islands request failed (${res.status})`)
+  return res.json() as Promise<TopIslands>
 }

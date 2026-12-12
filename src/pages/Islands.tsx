@@ -6,8 +6,9 @@ import {
   getIsland,
   getIslandDaily,
   getIslandHourly,
+  getTopIslands,
 } from '../api/islandsApi'
-import type { IslandInfo, IslandMetrics, MetricPoint } from '../api/islandsApi'
+import type { IslandInfo, IslandMetrics, MetricPoint, TopIslands } from '../api/islandsApi'
 import StatPanel from '../components/ui/StatPanel'
 import {
   formatNumber,
@@ -129,6 +130,81 @@ const PlayerChart = ({ points, range }: { points: MetricPoint[]; range: Range })
   )
 }
 
+// ── Top islands table ────────────────────────────────────────────────────────
+
+const minutesAgo = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
+  return m < 1 ? 'just now' : `${m} min ago`
+}
+
+const TopIslandsTable = ({
+  top, loading, failed, onOpen,
+}: {
+  top: TopIslands | null
+  loading: boolean
+  failed: boolean
+  onOpen: (code: string) => void
+}) => (
+  <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
+    <div className="flex flex-wrap items-end justify-between gap-2 border-b border-white/6 px-4 py-3.5">
+      <div>
+        <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase leading-none">Top islands right now</h2>
+        <p className="mt-1 text-xs text-white/40">
+          {top
+            ? `Most popular of the ${top.tracked} islands we track · updated ${minutesAgo(top.updatedAt)}`
+            : 'Most popular of the islands we track'}
+        </p>
+      </div>
+      <div className="hidden sm:flex gap-6 pr-1 font-display text-xs font-bold uppercase tracking-wide text-white/45">
+        <span className="w-24 text-right">Players now</span>
+        <span className="w-24 text-right">24h peak</span>
+      </div>
+    </div>
+
+    {loading && (
+      <div className="flex items-center justify-center gap-3 py-14">
+        <div className="w-6 h-6 rounded-full border-2 border-white/10 border-t-white animate-spin" />
+        <span className="text-sm text-white/50">Asking Epic for live numbers…</span>
+      </div>
+    )}
+
+    {failed && !loading && (
+      <p className="py-12 text-center text-sm text-white/45">
+        Live numbers aren't available right now. You can still search any island code above.
+      </p>
+    )}
+
+    {top && !loading && (
+      <ol>
+        {top.islands.slice(0, 10).map((island, i) => (
+          <li key={island.code} className="border-b border-white/5 last:border-0">
+            <button
+              type="button"
+              onClick={() => onOpen(island.code)}
+              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/4"
+            >
+              <span className={`w-7 shrink-0 font-display text-xl font-extrabold tabular-nums ${i < 3 ? 'text-[#ffe14d]' : 'text-white/35'}`}>
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-display text-lg md:text-xl font-extrabold uppercase leading-tight">{island.title}</span>
+                <span className="block truncate text-xs text-white/45">by {island.creator} · {island.code}</span>
+              </span>
+              <span className="w-20 sm:w-24 shrink-0 text-right">
+                <span className="block font-display text-lg md:text-xl font-extrabold tabular-nums text-[#4ade80]">{formatNumber(island.now)}</span>
+                <span className="block text-[10px] uppercase text-white/35 sm:hidden">now</span>
+              </span>
+              <span className="hidden sm:block w-24 shrink-0 text-right font-display text-lg md:text-xl font-extrabold tabular-nums text-[#00d4ff]">
+                {formatNumber(island.peak24)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    )}
+  </section>
+)
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 const Islands = () => {
@@ -141,6 +217,26 @@ const Islands = () => {
   const [range, setRange] = useState<Range>('hour')
   const [recent, setRecent] = useState<RecentIsland[]>(loadRecent)
   const requestId = useRef(0)
+  const [top, setTop] = useState<TopIslands | null>(null)
+  const [topLoading, setTopLoading] = useState(true)
+  const [topFailed, setTopFailed] = useState(false)
+
+  // Load the ranking once; state is only set after the request finishes.
+  useEffect(() => {
+    getTopIslands()
+      .then(setTop)
+      .catch(() => setTopFailed(true))
+      .finally(() => setTopLoading(false))
+  }, [])
+
+  const backToTop = () => {
+    requestId.current++
+    setResult(null)
+    setError(null)
+    setLoading(false)
+    setQuery('')
+    setParams({}, { replace: true })
+  }
 
   // State is only set after the awaits, so this is safe to start from an effect.
   const fetchIsland = async (id: number, code: string) => {
@@ -268,8 +364,12 @@ const Islands = () => {
           </div>
         )}
 
+        {!result && !loading && (
+          <TopIslandsTable top={top} loading={topLoading} failed={topFailed} onOpen={open} />
+        )}
+
         {!result && !loading && !error && (
-          <div className="mx-auto max-w-xl py-12 text-center text-sm leading-relaxed text-white/45">
+          <div className="mx-auto max-w-xl py-10 text-center text-sm leading-relaxed text-white/45">
             <p>
               Paste the code of any public Creative or UEFN island to see how many people play it:
               peak players, plays, minutes played and how many come back the next day.
@@ -283,6 +383,13 @@ const Islands = () => {
 
         {result && info && hourly && daily && (
           <div className={`space-y-3 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+            <button
+              type="button"
+              onClick={backToTop}
+              className="rounded-lg bg-white/6 px-3.5 py-2 font-display text-sm font-bold uppercase tracking-wide text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              ← Top islands
+            </button>
 
             {/* Island banner */}
             <div className="flex flex-col gap-3 rounded-xl border border-white/8 bg-linear-to-r from-[#00d4ff]/12 via-[#17181d] to-[#17181d] p-4 md:flex-row md:items-center md:justify-between md:p-5">
