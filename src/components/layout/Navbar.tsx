@@ -6,6 +6,7 @@ const NAV_ITEMS = [
   { label: 'Map',       path: '/map'       },
   { label: 'Cosmetics', path: '/cosmetics' },
   { label: 'Stats',     path: '/stats'     },
+  { label: 'Islands',   path: '/islands'   },
   { label: 'News',      path: '/news'      },
   { label: 'Playlists', path: '/playlists' },
 ]

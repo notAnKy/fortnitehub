@@ -23,6 +23,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://fortnitehub.vercel.app/islands</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://fortnitehub.vercel.app/map</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

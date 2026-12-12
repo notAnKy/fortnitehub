@@ -4,6 +4,7 @@ import Shop from './pages/Shop'
 import Map from './pages/Map'
 import Cosmetics from './pages/Cosmetics'
 import Stats from './pages/Stats'
+import Islands from './pages/Islands'
 import News from './pages/News'
 import Playlists from './pages/Playlists'
 import NotFound from './pages/NotFound'
@@ -19,6 +20,7 @@ function App() {
           <Route path="/map"        element={<Map />}       />
           <Route path="/cosmetics"  element={<Cosmetics />} />
           <Route path="/stats"      element={<Stats />}     />
+          <Route path="/islands"    element={<Islands />}   />
           <Route path="/news"       element={<News />}      />
           <Route path="/playlists"  element={<Playlists />} />
           <Route path="*"           element={<NotFound />}  />
