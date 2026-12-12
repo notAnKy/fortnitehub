@@ -56,6 +56,11 @@ A clean, fast Fortnite companion site built with **React**, **TypeScript** and *
 - Search any island code (or paste its fortnite.com link) for players now, peak players, plays, minutes played, retention and a 24-hour / 7-day player chart
 - Data from Epic's official Fortnite Ecosystem API (free, no key)
 
+### Status
+- **Is Fortnite down?** Servers online / issues / down, login queue on or off, and scheduled update downtime
+- All 9 Fortnite services (Login, Matchmaking, Item Shop…) and an uptime history (24h / 7d / 30d / 90d) with the outages and update downtimes behind it
+- From Epic's official status page (`status.epicgames.com`) and login waiting room, served by `/api/status` (cached 1 minute)
+
 ### News
 ![News](./screenshots/news.png)
 

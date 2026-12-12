@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { EPIC_MODES, POPULAR_ISLANDS } from './_popularIslands.js'
 import type { TrackedIsland } from './_popularIslands.js'
-import { API, getIslandPlayers, getJson, latestValue, mapLimited } from './_epic.js'
+import { API, getIslandPlayers, getJson, onlyParams, latestValue, mapLimited } from './_epic.js'
 import type { Point } from './_epic.js'
 
 // GET /api/live?part=totals   fast (~1s): whole-game totals + chart
@@ -113,6 +113,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
+  if (!onlyParams(req.query, res, ['part'])) return
   const part = req.query.part
   if (part !== undefined && part !== 'totals' && part !== 'tables') {
     res.setHeader('Cache-Control', 'no-store')

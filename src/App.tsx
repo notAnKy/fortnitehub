@@ -7,6 +7,7 @@ import Stats from './pages/Stats'
 import Islands from './pages/Islands'
 import News from './pages/News'
 import Playlists from './pages/Playlists'
+import Status from './pages/Status'
 import NotFound from './pages/NotFound'
 import './index.css'
 
@@ -23,6 +24,7 @@ function App() {
           <Route path="/islands"    element={<Islands />}   />
           <Route path="/news"       element={<News />}      />
           <Route path="/playlists"  element={<Playlists />} />
+          <Route path="/status"     element={<Status />}    />
           <Route path="*"           element={<NotFound />}  />
         </Routes>
       </div>

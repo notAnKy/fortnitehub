@@ -33,6 +33,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://fortnitehub.vercel.app/status</loc>
+    <changefreq>hourly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://fortnitehub.vercel.app/playlists</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>

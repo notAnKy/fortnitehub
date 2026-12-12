@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { API, getIslandPlayers, getJson, mapLimited } from './_epic.js'
+import { API, getIslandPlayers, getJson, mapLimited, onlyParams } from './_epic.js'
 
 // GET /api/genres              the list of Epic's island genres (cached 1 day)
 // GET /api/genres?slug=horror  Epic's current top 10 islands in that genre, with
@@ -27,6 +27,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
+  if (!onlyParams(req.query, res, ['slug'])) return
   const slug = req.query.slug
 
   // The genre list.

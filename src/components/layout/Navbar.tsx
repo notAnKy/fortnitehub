@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { label: 'Players',   path: '/islands'   },
   { label: 'News',      path: '/news'      },
   { label: 'Playlists', path: '/playlists' },
+  { label: 'Status',    path: '/status'    },
 ]
 
 const Navbar = () => {

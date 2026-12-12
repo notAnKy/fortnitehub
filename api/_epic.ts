@@ -52,3 +52,22 @@ export const getIslandPlayers = async (code: string) => {
     peak24: maxValue(hour?.peakCCU),
   }
 }
+
+// Vercel caches each distinct URL separately, so junk like `?x=1`, `?x=2`
+// would skip the cache and make us call Epic again every time. Endpoints
+// accept only the parameters they use, each at most once; anything else gets
+// a 400 (and returns false so the caller stops).
+export const onlyParams = (
+  query: Record<string, string | string[] | undefined>,
+  res: { setHeader(name: string, value: string): unknown; status(code: number): { json(body: unknown): unknown } },
+  allowed: string[],
+): boolean => {
+  for (const [key, value] of Object.entries(query)) {
+    if (!allowed.includes(key) || Array.isArray(value)) {
+      res.setHeader('Cache-Control', 'no-store')
+      res.status(400).json({ error: `Query parameter not allowed: ${key}` })
+      return false
+    }
+  }
+  return true
+}
