@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ShopEntry, ShopItem } from '../../types/fortnite'
 import ItemDetailModal from './ItemDetailModal'
 import BundleModal from './BundleModal'
+import CosmeticDetailModal from '../cosmetics/CosmeticDetailModal'
+import { shopEntryToCosmetic } from '../../lib/cosmetics'
 import {
   formatTimeLeft,
   getEntryImage,
@@ -33,10 +35,13 @@ const getLabel = (entry: ShopEntry) => {
 const ShopItemCard = ({ entry, now }: Props) => {
   const [showBundle, setShowBundle] = useState(false)
   const [selectedItem, setSelectedItem] = useState<ShopItem | null>(null)
+  const [showOther, setShowOther] = useState(false)
 
   const isBundle = !!entry.bundle?.name
   const mainItem = entry.brItems?.[0] ?? null
-  const clickable = isBundle || !!mainItem
+  // Jam Tracks, instruments, cars and LEGO kits open the cosmetics detail window.
+  const other = !isBundle && !mainItem ? shopEntryToCosmetic(entry) : null
+  const clickable = isBundle || !!mainItem || !!other
 
   const name = getEntryName(entry)
   const image = getEntryImage(entry)
@@ -48,6 +53,7 @@ const ShopItemCard = ({ entry, now }: Props) => {
   const open = () => {
     if (isBundle) setShowBundle(true)
     else if (mainItem) setSelectedItem(mainItem)
+    else if (other) setShowOther(true)
   }
 
   return (
@@ -118,6 +124,13 @@ const ShopItemCard = ({ entry, now }: Props) => {
       )}
       {selectedItem && (
         <ItemDetailModal item={selectedItem} entry={entry} onClose={() => setSelectedItem(null)} />
+      )}
+      {showOther && other && (
+        <CosmeticDetailModal
+          item={other}
+          shop={{ price: entry.finalPrice, regularPrice: entry.regularPrice, timeLeft }}
+          onClose={() => setShowOther(false)}
+        />
       )}
     </>
   )

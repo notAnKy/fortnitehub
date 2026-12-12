@@ -7,6 +7,7 @@ import type {
   CarItem,
   InstrumentItem,
   LegoKitItem,
+  ShopEntry,
   TrackItem,
 } from '../types/fortnite'
 
@@ -134,6 +135,16 @@ const fromLegoKit = (x: LegoKitItem): Cosmetic => ({
   image: x.images?.large ?? x.images?.wide ?? x.images?.small,
   searchText: x.name.toLowerCase(),
 })
+
+// Shop offers that aren't Battle Royale items (Jam Tracks, instruments, cars,
+// LEGO kits) in the same shape, so the shop can open the cosmetics detail window.
+export const shopEntryToCosmetic = (e: ShopEntry): Cosmetic | null => {
+  if (e.tracks?.[0]) return fromTrack(e.tracks[0])
+  if (e.instruments?.[0]) return fromSimple('instrument', e.instruments[0])
+  if (e.cars?.[0]) return fromSimple('car', e.cars[0])
+  if (e.legoKits?.[0]) return fromLegoKit(e.legoKits[0])
+  return null
+}
 
 export const normalizeCosmetics = (data: Partial<AllCosmetics>): Cosmetic[] => [
   ...(data.br ?? []).map(fromBR),

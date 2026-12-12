@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { getAllCosmetics, getNewCosmetics } from '../api/fortniteApi'
 import CosmeticCard from '../components/cosmetics/CosmeticCard'
 import CosmeticDetailModal from '../components/cosmetics/CosmeticDetailModal'
@@ -127,7 +128,9 @@ const Cosmetics = () => {
   const [sort, setSort] = useState<CosmeticSort>('newest')
   const [page, setPage] = useState(1)
   const [filterOpen, setFilterOpen] = useState(false)
-  const [selected, setSelected] = useState<Cosmetic | null>(null)
+  // The open item lives in the address (/cosmetics?item=<id>) so it can be shared.
+  const [params, setParams] = useSearchParams()
+  const itemParam = params.get('item')
   const loaderRef = useRef<HTMLDivElement>(null)
 
   const deferredSearch = useDeferredValue(search)
@@ -224,8 +227,35 @@ const Cosmetics = () => {
   const clearFilters = () => { setRarities(new Set()); setChapter(null); setSort('newest'); setPage(1) }
 
   const closeFilter = useCallback(() => setFilterOpen(false), [])
-  const closeDetail = useCallback(() => setSelected(null), [])
-  const select = useCallback((c: Cosmetic) => setSelected(c), [])
+  // Find the item from the link: by id (what Copy link uses), or by name as a
+  // friendly fallback (/cosmetics?item=Peely picks the oldest item with that name).
+  const selected = useMemo(() => {
+    if (!itemParam) return null
+    const q = itemParam.trim().toLowerCase()
+    return (
+      items.find(c => c.id.toLowerCase() === q) ??
+      items
+        .filter(c => c.name.toLowerCase() === q)
+        .sort((a, b) => (a.added ?? '').localeCompare(b.added ?? ''))[0] ??
+      null
+    )
+  }, [items, itemParam])
+
+  const select = useCallback((c: Cosmetic) => {
+    setParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set('item', c.id)
+      return next
+    }, { replace: true })
+  }, [setParams])
+
+  const closeDetail = useCallback(() => {
+    setParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.delete('item')
+      return next
+    }, { replace: true })
+  }, [setParams])
 
   const activeFilterCount = rarities.size + (chapter ? 1 : 0) + (sort !== 'newest' ? 1 : 0)
 
@@ -340,7 +370,14 @@ const Cosmetics = () => {
         />
       )}
 
-      {selected && <CosmeticDetailModal item={selected} onClose={closeDetail} />}
+      {selected && (
+        <CosmeticDetailModal
+          key={selected.id}
+          item={selected}
+          onClose={closeDetail}
+          shareUrl={`${window.location.origin}/cosmetics?item=${encodeURIComponent(selected.id)}`}
+        />
+      )}
     </div>
   )
 }

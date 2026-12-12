@@ -8,7 +8,13 @@ import type { StyleView } from '../ui/StyleSwitch'
 interface Props {
   item: Cosmetic
   onClose: () => void
+  // When opened from the Item Shop: price and time left, shown at the bottom.
+  shop?: { price: number; regularPrice: number; timeLeft: string | null }
+  // When set, shows a "Copy link" button that copies this address.
+  shareUrl?: string
 }
+
+const VBUCK_ICON = 'https://fortnite-api.com/images/vbuck.png'
 
 const DIFFICULTY_PARTS: { key: string; label: string }[] = [
   { key: 'vocals', label: 'Vocals' },
@@ -28,10 +34,22 @@ const DifficultyBar = ({ label, value }: { label: string; value: number }) => (
   </div>
 )
 
-const CosmeticDetailModal = ({ item, onClose }: Props) => {
+const CosmeticDetailModal = ({ item, onClose, shop, shareUrl }: Props) => {
   const [view, setView] = useState<StyleView>('default')
   const [styleImage, setStyleImage] = useState<string | null>(null)
+  const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle')
   useEscape(true, onClose)
+
+  const copyLink = async () => {
+    if (!shareUrl) return
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopied('done')
+    } catch {
+      setCopied('failed')
+    }
+    setTimeout(() => setCopied('idle'), 2000)
+  }
 
   const br = item.br
   const track = item.track
@@ -176,15 +194,49 @@ const CosmeticDetailModal = ({ item, onClose }: Props) => {
             </div>
           )}
 
-          {br?.showcaseVideo && (
-            <a
-              href={`https://www.youtube.com/watch?v=${encodeURIComponent(br.showcaseVideo)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 self-start rounded-lg bg-white/6 px-4 py-2.5 font-display text-base font-bold uppercase tracking-wide text-white hover:bg-white/10"
-            >
-              Watch preview on YouTube
-            </a>
+          {(br?.showcaseVideo || shareUrl) && (
+            <div className="mt-6 flex flex-wrap gap-2">
+              {shareUrl && (
+                <button
+                  type="button"
+                  onClick={copyLink}
+                  className="rounded-lg bg-white px-4 py-2.5 font-display text-base font-bold uppercase tracking-wide text-black hover:bg-white/90"
+                >
+                  {copied === 'done' ? 'Link copied' : copied === 'failed' ? "Couldn't copy" : 'Copy link'}
+                </button>
+              )}
+              {br?.showcaseVideo && (
+                <a
+                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(br.showcaseVideo)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg bg-white/6 px-4 py-2.5 font-display text-base font-bold uppercase tracking-wide text-white hover:bg-white/10"
+                >
+                  Watch preview on YouTube
+                </a>
+              )}
+            </div>
+          )}
+
+          {shop && (
+            <div className="mt-auto pt-6 flex items-end justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <img src={VBUCK_ICON} alt="V-Bucks" className="w-6 h-6" />
+                <span className="font-display text-3xl font-extrabold leading-none text-white">
+                  {shop.price.toLocaleString()}
+                </span>
+                {shop.regularPrice > shop.price && (
+                  <span className="font-display text-lg font-bold text-white/40 line-through leading-none">
+                    {shop.regularPrice.toLocaleString()}
+                  </span>
+                )}
+              </div>
+              {shop.timeLeft && (
+                <span className="font-display text-base font-bold uppercase text-white/50">
+                  Leaves in {shop.timeLeft}
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>
