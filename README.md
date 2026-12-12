@@ -49,9 +49,10 @@ A clean, fast Fortnite companion site built with **React**, **TypeScript** and *
 - Clear messages for a missing player, no matches this season, or private stats
 - Shareable links such as `/stats?name=Ninja&time=season`
 
-### Island Stats
-- **Top islands right now**: the most played of ~40 tracked Creative / UEFN islands, ranked live (players now and 24h peak)
-- Search any island code (or paste its fortnite.com link) for peak players, plays, minutes played, retention and a 24-hour / 7-day player chart
+### Player Count (Islands)
+- **Live player count**: players in matches right now, 24-hour and 7-day peaks, and a 1 hour / 1 day / 1 week chart with Battle Royale shown on its own line
+- **Epic modes** (Battle Royale, Reload, LEGO Fortnite, Blitz, Save the World…), **top creators** and **top islands right now**, each with players now and 24h peak
+- Search any island code (or paste its fortnite.com link) for players now, peak players, plays, minutes played, retention and a 24-hour / 7-day player chart
 - Data from Epic's official Fortnite Ecosystem API (free, no key)
 
 ### News
@@ -184,7 +185,7 @@ src/
 | `GET /v2/stats/br/v2` | Player stats (needs the API key) |
 | `GET /v2/news` | News |
 | `GET /v1/playlists` | Game modes |
-| Epic Ecosystem API (`api.fortnite.com/ecosystem/v1`) | Island Stats (called directly, and by `/api/islands-top`) |
+| Epic Ecosystem API (`api.fortnite.com/ecosystem/v1`) | Player Count page (called directly, and by `/api/live`) |
 
 ---
 
@@ -192,7 +193,7 @@ src/
 
 - **Map labels after a new season.** `/v1/map` gives locations in game coordinates. The three numbers at the top of [`src/lib/map.ts`](src/lib/map.ts) convert them to positions on the map image; they were measured against fortnite-api's labelled map. If a new map makes the labels look shifted, those numbers need re-measuring.
 - **Game modes.** New internal game types or test-playlist names may need adding to the lists in [`src/lib/playlists.ts`](src/lib/playlists.ts).
-- **Top islands list.** Epic's API has no "most played" ranking, so the site tracks ~40 popular islands in [`api/_popularIslands.ts`](api/_popularIslands.ts) and ranks them live through `/api/islands-top` (cached 10 minutes). Run `npm run islands:update` every few weeks to rescan Epic's island list and refresh it (takes ~3 minutes); add creators or map names to watch at the top of [`scripts/update-popular-islands.mjs`](scripts/update-popular-islands.mjs).
+- **Player count / top islands.** Epic's API has no "most played" ranking or overall player number, so the site tracks Epic's own modes and ~40 popular islands in [`api/_popularIslands.ts`](api/_popularIslands.ts) and adds them up live through `/api/live` (cached 10 minutes). Totals cover those modes and islands only, not players in the lobby. Run `npm run islands:update` every few weeks to rescan Epic's island list and refresh it (takes ~3 minutes); add creators or map names to watch at the top of [`scripts/update-popular-islands.mjs`](scripts/update-popular-islands.mjs).
 
 ---
 

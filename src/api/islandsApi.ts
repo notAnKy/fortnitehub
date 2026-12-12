@@ -60,9 +60,18 @@ const getJson = async <T>(url: string): Promise<T> => {
 export const getIsland = (code: string) =>
   getJson<IslandInfo>(`${BASE}/islands/${encodeURIComponent(code)}`)
 
-// Hourly numbers for the last 24 hours (Epic's default range for "hour").
-export const getIslandHourly = (code: string) =>
-  getJson<IslandMetrics>(`${BASE}/islands/${encodeURIComponent(code)}/metrics/hour`)
+// Hourly numbers for the last 7 days (the furthest back Epic allows).
+export const getIslandHourly = (code: string) => {
+  const from = new Date()
+  from.setUTCDate(from.getUTCDate() - 7)
+  from.setUTCHours(0, 0, 0, 0)
+  const params = new URLSearchParams({ from: from.toISOString() })
+  return getJson<IslandMetrics>(`${BASE}/islands/${encodeURIComponent(code)}/metrics/hour?${params}`)
+}
+
+// 10-minute numbers for the last hour: the freshest "players now".
+export const getIslandRecent = (code: string) =>
+  getJson<IslandMetrics>(`${BASE}/islands/${encodeURIComponent(code)}/metrics/minute`)
 
 // Daily numbers for the last 7 days (the furthest back Epic allows).
 export const getIslandDaily = (code: string) => {
@@ -73,9 +82,11 @@ export const getIslandDaily = (code: string) => {
   return getJson<IslandMetrics>(`${BASE}/islands/${encodeURIComponent(code)}/metrics/day?${params}`)
 }
 
-// ── Top islands (our own cached endpoint, see api/islands-top.ts) ────────────
+// ── Live player numbers (our own cached endpoint, see api/live.ts) ───────────
 
-export interface TopIsland {
+export interface LivePoint { t: string; total: number; br: number | null }
+
+export interface LiveRow {
   code: string
   title: string
   creator: string
@@ -83,14 +94,20 @@ export interface TopIsland {
   peak24: number | null
 }
 
-export interface TopIslands {
+export interface LiveCreator { creator: string; now: number; islands: number }
+
+export interface LiveData {
   updatedAt: string
-  tracked: number
-  islands: TopIsland[]
+  tracked: { epicModes: number; islands: number }
+  totals: { now: number | null; peak24h: number | null; peak7d: number | null; battleRoyaleNow: number | null }
+  series: { hour: LivePoint[]; day: LivePoint[]; week: LivePoint[] }
+  epicModes: LiveRow[]
+  islands: LiveRow[]
+  creators: LiveCreator[]
 }
 
-export const getTopIslands = async (): Promise<TopIslands> => {
-  const res = await fetch('/api/islands-top', { signal: AbortSignal.timeout(30_000) })
-  if (!res.ok) throw new Error(`Top islands request failed (${res.status})`)
-  return res.json() as Promise<TopIslands>
+export const getLive = async (): Promise<LiveData> => {
+  const res = await fetch('/api/live', { signal: AbortSignal.timeout(45_000) })
+  if (!res.ok) throw new Error(`Live numbers request failed (${res.status})`)
+  return res.json() as Promise<LiveData>
 }

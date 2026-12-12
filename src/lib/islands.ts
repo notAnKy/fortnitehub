@@ -4,9 +4,12 @@ import type { MetricPoint } from '../api/islandsApi'
 
 // Accepts "1865-4829-7018", "186548297018", "1865 4829 7018" or a full link
 // like https://www.fortnite.com/@creator/1865-4829-7018 — returns XXXX-XXXX-XXXX.
+// Epic's own modes have word codes like "experience_br" (Battle Royale) or "campaign".
 export const parseIslandCode = (text: string): string | null => {
   const match = text.match(/(\d{4})\D?(\d{4})\D?(\d{4})/)
-  return match ? `${match[1]}-${match[2]}-${match[3]}` : null
+  if (match) return `${match[1]}-${match[2]}-${match[3]}`
+  const word = text.trim().toLowerCase()
+  return /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(word) || word === 'campaign' ? word : null
 }
 
 // Values Epic hides (too small to report) come back as null.
@@ -30,6 +33,12 @@ export const sumOf = (points?: MetricPoint[]) => {
 
 export const formatNumber = (n: number | null | undefined, decimals = 0) =>
   n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+
+// Chart axes: 1,500,000 -> "1.5M", 250,000 -> "250K".
+export const formatCompact = (n: number) => {
+  const trim = (x: number) => String(Number(x.toFixed(2)))
+  return n >= 1e6 ? `${trim(n / 1e6)}M` : n >= 1e3 ? `${trim(n / 1e3)}K` : trim(n)
+}
 
 export const formatPercent = (n: number | null | undefined) =>
   n == null ? '—' : `${(n * 100).toFixed(n < 0.1 ? 1 : 0)}%`

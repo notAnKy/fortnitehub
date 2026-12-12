@@ -6,9 +6,11 @@ import {
   getIsland,
   getIslandDaily,
   getIslandHourly,
-  getTopIslands,
+  getIslandRecent,
+  getLive,
 } from '../api/islandsApi'
-import type { IslandInfo, IslandMetrics, MetricPoint, TopIslands } from '../api/islandsApi'
+import type { IslandInfo, IslandMetrics, LiveData, MetricPoint } from '../api/islandsApi'
+import LineChart from '../components/ui/LineChart'
 import StatPanel from '../components/ui/StatPanel'
 import {
   formatNumber,
@@ -25,185 +27,258 @@ import type { RecentIsland } from '../lib/islands'
 
 const CONTAINER = 'max-w-370 mx-auto px-4 sm:px-8 lg:px-14'
 
-type Range = 'hour' | 'day'
-interface IslandResult { info: IslandInfo; hourly: IslandMetrics; daily: IslandMetrics }
+type Range = 'day' | 'week'
+interface IslandResult { info: IslandInfo; hourly: IslandMetrics; daily: IslandMetrics; recent: IslandMetrics | null }
+
+// The hourly data covers 7 days; these are the points from the last 24 hours.
+const lastDay = (points?: MetricPoint[]) => {
+  const since = Date.now() - 24 * 3600 * 1000
+  return (points ?? []).filter(p => new Date(p.timestamp).getTime() >= since)
+}
+
+const LIVE_REFRESH_MS = 5 * 60 * 1000
 
 const average = (points?: MetricPoint[]) => {
   const v = values(points)
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
 }
 
-// ── Player chart (plain SVG, no chart library) ───────────────────────────────
+// ── Time labels ──────────────────────────────────────────────────────────────
 
-const W = 640
-const H = 220
-const PAD = { top: 16, right: 12, bottom: 28, left: 44 }
-
-const PlayerChart = ({ points, range }: { points: MetricPoint[]; range: Range }) => {
-  const [hover, setHover] = useState<number | null>(null)
-  const data = points.filter(p => p.value != null) as { value: number; timestamp: string }[]
-
-  if (data.length < 2) {
-    return <p className="py-12 text-center text-sm text-white/40">Not enough data for this range yet.</p>
-  }
-
-  const max = Math.max(...data.map(d => d.value), 1)
-  const innerW = W - PAD.left - PAD.right
-  const innerH = H - PAD.top - PAD.bottom
-  const x = (i: number) => PAD.left + (i / (data.length - 1)) * innerW
-  const y = (v: number) => PAD.top + innerH - (v / max) * innerH
-
-  const line = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(d.value).toFixed(1)}`).join(' ')
-  const area = `${line} L${x(data.length - 1)},${PAD.top + innerH} L${x(0)},${PAD.top + innerH} Z`
-
-  const label = (iso: string) =>
-    range === 'hour'
-      ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric' })
-      : new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-
-  const ticks = [0, Math.floor((data.length - 1) / 2), data.length - 1]
-  const h = hover != null ? data[hover] : null
-
-  return (
-    <div className="relative">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-auto select-none"
-        onMouseMove={e => {
-          const r = e.currentTarget.getBoundingClientRect()
-          const px = ((e.clientX - r.left) / r.width) * W
-          const i = Math.round(((px - PAD.left) / innerW) * (data.length - 1))
-          setHover(Math.min(data.length - 1, Math.max(0, i)))
-        }}
-        onMouseLeave={() => setHover(null)}
-        role="img"
-        aria-label={`Peak players over the last ${range === 'hour' ? '24 hours' : '7 days'}`}
-      >
-        <defs>
-          <linearGradient id="islandArea" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#00d4ff" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#00d4ff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        {/* Gridlines with values */}
-        {[0, 0.5, 1].map(f => (
-          <g key={f}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + innerH * (1 - f)} y2={PAD.top + innerH * (1 - f)} stroke="rgba(255,255,255,0.07)" />
-            <text x={PAD.left - 8} y={PAD.top + innerH * (1 - f) + 4} textAnchor="end" fontSize="11" fill="rgba(255,255,255,0.4)">
-              {formatNumber(Math.round(max * f))}
-            </text>
-          </g>
-        ))}
-
-        <path d={area} fill="url(#islandArea)" />
-        <path d={line} fill="none" stroke="#00d4ff" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-
-        {ticks.map(i => (
-          <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle'} fontSize="11" fill="rgba(255,255,255,0.4)">
-            {label(data[i].timestamp)}
-          </text>
-        ))}
-
-        {h && hover != null && (
-          <g>
-            <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} stroke="rgba(255,255,255,0.25)" />
-            <circle cx={x(hover)} cy={y(h.value)} r={5} fill="#00d4ff" stroke="#0e0f13" strokeWidth={2} />
-          </g>
-        )}
-      </svg>
-
-      {h && hover != null && (
-        <div
-          className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg border border-white/10 bg-[#0e0f13]/95 px-2.5 py-1.5 text-center shadow-lg"
-          style={{ left: `${(x(hover) / W) * 100}%` }}
-        >
-          <p className="font-display text-lg font-extrabold leading-none tabular-nums">{formatNumber(h.value)}</p>
-          <p className="mt-0.5 text-[11px] text-white/50">
-            {range === 'hour'
-              ? new Date(h.timestamp).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-              : new Date(h.timestamp).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}
-          </p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Top islands table ────────────────────────────────────────────────────────
+const timeLabel = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const hourLabel = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric' })
+const dateLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const fullLabel = (iso: string) =>
+  new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 const minutesAgo = (iso: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
   return m < 1 ? 'just now' : `${m} min ago`
 }
 
-const TopIslandsTable = ({
-  top, loading, failed, onOpen,
-}: {
-  top: TopIslands | null
-  loading: boolean
-  failed: boolean
-  onOpen: (code: string) => void
+const Toggle = <T extends string>({ options, value, onChange }: {
+  options: readonly (readonly [T, string])[]
+  value: T
+  onChange: (v: T) => void
+}) => (
+  <div className="flex gap-1.5">
+    {options.map(([v, text]) => (
+      <button
+        key={v}
+        type="button"
+        onClick={() => onChange(v)}
+        className={`rounded-lg px-3 py-1.5 font-display text-sm font-extrabold uppercase transition-colors ${
+          value === v ? 'bg-white text-black' : 'bg-white/6 text-white/75 hover:bg-white/10 hover:text-white'
+        }`}
+      >
+        {text}
+      </button>
+    ))}
+  </div>
+)
+
+const Spinner = ({ text }: { text: string }) => (
+  <div className="flex items-center justify-center gap-3 py-14">
+    <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/10 border-t-white" />
+    <span className="text-sm text-white/50">{text}</span>
+  </div>
+)
+
+// ── Ranked table (Epic modes, islands, creators) ─────────────────────────────
+
+interface RankRow {
+  key: string
+  title: string
+  sub: string
+  now: number | null
+  peak?: number | null
+  onOpen?: () => void
+}
+
+const RankTable = ({ title, subtitle, rows, showPeak = true, footer }: {
+  title: string
+  subtitle: string
+  rows: RankRow[]
+  showPeak?: boolean
+  footer?: React.ReactNode
 }) => (
   <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
     <div className="flex flex-wrap items-end justify-between gap-2 border-b border-white/6 px-4 py-3.5">
       <div>
-        <h2 className="font-display text-2xl md:text-3xl font-extrabold uppercase leading-none">Top islands right now</h2>
-        <p className="mt-1 text-xs text-white/40">
-          {top
-            ? `Most popular of the ${top.tracked} islands we track · updated ${minutesAgo(top.updatedAt)}`
-            : 'Most popular of the islands we track'}
-        </p>
+        <h2 className="font-display text-2xl font-extrabold uppercase leading-none md:text-3xl">{title}</h2>
+        <p className="mt-1 text-xs text-white/40">{subtitle}</p>
       </div>
-      <div className="hidden sm:flex gap-6 pr-1 font-display text-xs font-bold uppercase tracking-wide text-white/45">
+      <div className="hidden gap-6 pr-1 font-display text-xs font-bold uppercase tracking-wide text-white/45 sm:flex">
         <span className="w-24 text-right">Players now</span>
-        <span className="w-24 text-right">24h peak</span>
+        {showPeak && <span className="w-24 text-right">24h peak</span>}
       </div>
     </div>
-
-    {loading && (
-      <div className="flex items-center justify-center gap-3 py-14">
-        <div className="w-6 h-6 rounded-full border-2 border-white/10 border-t-white animate-spin" />
-        <span className="text-sm text-white/50">Asking Epic for live numbers…</span>
-      </div>
-    )}
-
-    {failed && !loading && (
-      <p className="py-12 text-center text-sm text-white/45">
-        Live numbers aren't available right now. You can still search any island code above.
-      </p>
-    )}
-
-    {top && !loading && (
-      <ol>
-        {top.islands.slice(0, 10).map((island, i) => (
-          <li key={island.code} className="border-b border-white/5 last:border-0">
-            <button
-              type="button"
-              onClick={() => onOpen(island.code)}
-              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/4"
-            >
-              <span className={`w-7 shrink-0 font-display text-xl font-extrabold tabular-nums ${i < 3 ? 'text-[#ffe14d]' : 'text-white/35'}`}>
-                {i + 1}
+    <ol>
+      {rows.map((row, i) => {
+        const inner = (
+          <>
+            <span className={`w-7 shrink-0 font-display text-xl font-extrabold tabular-nums ${i < 3 ? 'text-[#ffe14d]' : 'text-white/35'}`}>
+              {i + 1}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-display text-lg font-extrabold uppercase leading-tight md:text-xl">{row.title}</span>
+              <span className="block truncate text-xs text-white/45">{row.sub}</span>
+            </span>
+            <span className="w-20 shrink-0 text-right sm:w-24">
+              <span className="block font-display text-lg font-extrabold tabular-nums text-[#4ade80] md:text-xl">{formatNumber(row.now)}</span>
+              <span className="block text-[10px] uppercase text-white/35 sm:hidden">now</span>
+            </span>
+            {showPeak && (
+              <span className="hidden w-24 shrink-0 text-right font-display text-lg font-extrabold tabular-nums text-[#00d4ff] sm:block md:text-xl">
+                {formatNumber(row.peak)}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-display text-lg md:text-xl font-extrabold uppercase leading-tight">{island.title}</span>
-                <span className="block truncate text-xs text-white/45">by {island.creator} · {island.code}</span>
-              </span>
-              <span className="w-20 sm:w-24 shrink-0 text-right">
-                <span className="block font-display text-lg md:text-xl font-extrabold tabular-nums text-[#4ade80]">{formatNumber(island.now)}</span>
-                <span className="block text-[10px] uppercase text-white/35 sm:hidden">now</span>
-              </span>
-              <span className="hidden sm:block w-24 shrink-0 text-right font-display text-lg md:text-xl font-extrabold tabular-nums text-[#00d4ff]">
-                {formatNumber(island.peak24)}
-              </span>
-            </button>
+            )}
+          </>
+        )
+        return (
+          <li key={row.key} className="border-b border-white/5 last:border-0">
+            {row.onOpen ? (
+              <button type="button" onClick={row.onOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/4">
+                {inner}
+              </button>
+            ) : (
+              <div className="flex items-center gap-3 px-4 py-3">{inner}</div>
+            )}
           </li>
-        ))}
-      </ol>
-    )}
+        )
+      })}
+    </ol>
+    {footer}
   </section>
 )
+
+// ── Live dashboard (the page's default view) ─────────────────────────────────
+
+type LiveRange = 'hour' | 'day' | 'week'
+const LIVE_RANGES = [['hour', '1H'], ['day', '1D'], ['week', '1W']] as const
+
+const TOTAL_COLOR = '#4ade80'
+const BR_COLOR = '#ffe14d'
+
+const LiveDashboard = ({ live, loading, failed, onOpen }: {
+  live: LiveData | null
+  loading: boolean
+  failed: boolean
+  onOpen: (code: string) => void
+}) => {
+  const [range, setRange] = useState<LiveRange>('day')
+  const [allIslands, setAllIslands] = useState(false)
+
+  if (loading && !live) return <Spinner text="Asking Epic for live numbers…" />
+  if (failed && !live) {
+    return (
+      <p className="py-16 text-center text-sm text-white/45">
+        Live numbers aren't available right now. You can still search any island code above.
+      </p>
+    )
+  }
+  if (!live) return null
+
+  const series = live.series[range]
+  const tiles = [
+    { label: 'In matches now',   value: live.totals.now,             color: TOTAL_COLOR },
+    { label: '24-hour peak',     value: live.totals.peak24h,         color: '#a78bfa' },
+    { label: '7-day peak',       value: live.totals.peak7d,          color: '#00d4ff' },
+    { label: 'Battle Royale now', value: live.totals.battleRoyaleNow, color: BR_COLOR },
+  ]
+  const islands = allIslands ? live.islands : live.islands.slice(0, 10)
+
+  return (
+    <div className="space-y-3">
+      {/* Big numbers + chart */}
+      <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
+        <div className="grid grid-cols-2 gap-y-5 px-4 pt-6 pb-2 md:grid-cols-4">
+          {tiles.map(t => (
+            <div key={t.label} className="text-center">
+              <p className="font-display text-3xl font-extrabold leading-none tabular-nums sm:text-4xl lg:text-5xl" style={{ color: t.color }}>
+                {formatNumber(t.value)}
+              </p>
+              <p className="mt-1.5 font-display text-xs font-bold uppercase tracking-wide text-white/70 sm:text-sm">{t.label}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-5">
+          <div className="flex flex-wrap gap-4 text-xs text-white/60">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: TOTAL_COLOR }} />All tracked players</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: BR_COLOR }} />Battle Royale</span>
+          </div>
+          <Toggle options={LIVE_RANGES} value={range} onChange={setRange} />
+        </div>
+        <div className="px-2 pt-3 pb-2 md:px-4">
+          <LineChart
+            key={range}
+            times={series.map(p => p.t)}
+            lines={[
+              { label: 'All tracked', color: TOTAL_COLOR, values: series.map(p => p.total) },
+              { label: 'Battle Royale', color: BR_COLOR, values: series.map(p => p.br) },
+            ]}
+            axisLabel={range === 'hour' ? timeLabel : range === 'day' ? hourLabel : dateLabel}
+            hoverLabel={fullLabel}
+            ariaLabel="Fortnite players over time"
+            height={300}
+          />
+        </div>
+        <p className="border-t border-white/6 px-4 py-3 text-xs leading-relaxed text-white/40">
+          Players in a match in Epic's {live.tracked.epicModes} modes (Battle Royale, Reload, LEGO Fortnite…) and the{' '}
+          {live.tracked.islands} most played islands we track. Epic doesn't publish players in the lobby or on small islands, so the real total is a
+          bit higher. Updated {minutesAgo(live.updatedAt)}.
+        </p>
+      </section>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <RankTable
+          title="Epic modes"
+          subtitle="Battle Royale, Reload, LEGO Fortnite and more"
+          rows={live.epicModes.map(m => ({
+            key: m.code, title: m.title, sub: m.code, now: m.now, peak: m.peak24, onOpen: () => onOpen(m.code),
+          }))}
+        />
+        <RankTable
+          title="Top creators"
+          subtitle="Players on each creator's tracked islands"
+          showPeak={false}
+          rows={live.creators.map(c => ({
+            key: c.creator,
+            title: c.creator === 'epic' ? 'Epic Games' : c.creator,
+            sub: `${c.islands} ${c.creator === 'epic' ? 'mode' : 'island'}${c.islands === 1 ? '' : 's'} tracked`,
+            now: c.now,
+          }))}
+        />
+      </div>
+
+      <RankTable
+        title="Top islands right now"
+        subtitle={`Most played of the ${live.tracked.islands} Creative and UEFN islands we track`}
+        rows={islands.map(island => ({
+          key: island.code,
+          title: island.title,
+          sub: `by ${island.creator} · ${island.code}`,
+          now: island.now,
+          peak: island.peak24,
+          onOpen: () => onOpen(island.code),
+        }))}
+        footer={live.islands.length > 10 && (
+          <button
+            type="button"
+            onClick={() => setAllIslands(v => !v)}
+            className="w-full border-t border-white/6 py-3 font-display text-sm font-bold uppercase tracking-wide text-white/60 hover:bg-white/4 hover:text-white"
+          >
+            {allIslands ? 'Show top 10' : `Show all ${live.islands.length}`}
+          </button>
+        )}
+      />
+    </div>
+  )
+}
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -214,19 +289,25 @@ const Islands = () => {
   const [loading, setLoading] = useState(!!initialCode)
   const [error, setError] = useState<{ title: string; body: string } | null>(null)
   const [result, setResult] = useState<IslandResult | null>(null)
-  const [range, setRange] = useState<Range>('hour')
+  const [range, setRange] = useState<Range>('day')
   const [recent, setRecent] = useState<RecentIsland[]>(loadRecent)
   const requestId = useRef(0)
-  const [top, setTop] = useState<TopIslands | null>(null)
-  const [topLoading, setTopLoading] = useState(true)
-  const [topFailed, setTopFailed] = useState(false)
+  const [live, setLive] = useState<LiveData | null>(null)
+  const [liveLoading, setLiveLoading] = useState(true)
+  const [liveFailed, setLiveFailed] = useState(false)
 
-  // Load the ranking once; state is only set after the request finishes.
+  // Live numbers: load now, then refresh every 5 minutes while the tab is open
+  // (Vercel serves them from cache, so this costs Epic nothing extra).
+  // State is only set after the request finishes.
   useEffect(() => {
-    getTopIslands()
-      .then(setTop)
-      .catch(() => setTopFailed(true))
-      .finally(() => setTopLoading(false))
+    const load = () =>
+      getLive()
+        .then(data => { setLive(data); setLiveFailed(false) })
+        .catch(() => setLiveFailed(true))
+        .finally(() => setLiveLoading(false))
+    load()
+    const timer = setInterval(() => { if (!document.hidden) load() }, LIVE_REFRESH_MS)
+    return () => clearInterval(timer)
   }, [])
 
   const backToTop = () => {
@@ -241,9 +322,14 @@ const Islands = () => {
   // State is only set after the awaits, so this is safe to start from an effect.
   const fetchIsland = async (id: number, code: string) => {
     try {
-      const [info, hourly, daily] = await Promise.all([getIsland(code), getIslandHourly(code), getIslandDaily(code)])
+      const [info, hourly, daily, recent] = await Promise.all([
+        getIsland(code),
+        getIslandHourly(code),
+        getIslandDaily(code),
+        getIslandRecent(code).catch(() => null), // nice to have, not essential
+      ])
       if (id !== requestId.current) return
-      setResult({ info, hourly, daily })
+      setResult({ info, hourly, daily, recent })
       setError(null)
       setRecent(prev => saveRecent(prev, { code: info.code, title: info.title ?? info.code }))
     } catch (e: unknown) {
@@ -287,6 +373,14 @@ const Islands = () => {
   const info = result?.info
   const hourly = result?.hourly
   const daily = result?.daily
+  const isEpic = info?.creatorCode === 'epic'
+  const day = hourly && {
+    peakCCU: lastDay(hourly.peakCCU),
+    plays: lastDay(hourly.plays),
+    minutesPlayed: lastDay(hourly.minutesPlayed),
+  }
+  const playersNow = latest(result?.recent?.peakCCU) ?? latest(hourly?.peakCCU)
+  const chartPoints = (range === 'day' ? day?.peakCCU : hourly?.peakCCU) ?? []
   const lastRetention = [...(daily?.retention ?? [])].reverse().find(r => r.d1 != null || r.d7 != null)
 
   usePageMeta(info
@@ -295,8 +389,8 @@ const Islands = () => {
         description: `Player count and stats for the Fortnite island ${info.title ?? ''} (${info.code})${info.creatorCode ? ` by ${info.creatorCode}` : ''}: peak players, plays, minutes played and retention.`,
       }
     : {
-        title: 'Fortnite Island Stats – Player Count for Any Map Code | FNHub',
-        description: 'Check the player count of any Fortnite Creative or UEFN island: peak players, plays, minutes played and retention, from Epic\'s official data.',
+        title: 'Fortnite Player Count Right Now – Live Players & Island Stats | FNHub',
+        description: 'How many people are playing Fortnite right now: live player counts for Battle Royale, Reload, LEGO Fortnite and the most played Creative maps, plus stats for any island code.',
       })
 
   return (
@@ -305,10 +399,10 @@ const Islands = () => {
       {/* ── Header + search ── */}
       <header className="px-4 pt-7 pb-6 md:pt-9 md:pb-8 text-center border-b border-white/6">
         <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-tight leading-none">
-          Fortnite Island Stats
+          Fortnite Player Count
         </h1>
         <p className="mt-1.5 font-display text-base md:text-lg font-bold uppercase tracking-wide text-[#00d4ff]">
-          Player counts for any Creative or UEFN map
+          Live players and stats for any island
         </p>
 
         <form className="mx-auto mt-5 flex max-w-xl gap-2" onSubmit={e => { e.preventDefault(); submit() }}>
@@ -316,7 +410,7 @@ const Islands = () => {
             type="search"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Island code, e.g. 1234-5678-9012, or a map link"
+            placeholder="Search an island code, e.g. 1234-5678-9012, or a map link"
             aria-label="Island code"
             autoComplete="off"
             spellCheck={false}
@@ -365,13 +459,13 @@ const Islands = () => {
         )}
 
         {!result && !loading && (
-          <TopIslandsTable top={top} loading={topLoading} failed={topFailed} onOpen={open} />
+          <LiveDashboard live={live} loading={liveLoading} failed={liveFailed} onOpen={open} />
         )}
 
         {!result && !loading && !error && (
           <div className="mx-auto max-w-xl py-10 text-center text-sm leading-relaxed text-white/45">
             <p>
-              Paste the code of any public Creative or UEFN island to see how many people play it:
+              Search the code of any public Creative or UEFN island to see how many people play it:
               peak players, plays, minutes played and how many come back the next day.
             </p>
             <p className="mt-3">
@@ -388,7 +482,7 @@ const Islands = () => {
               onClick={backToTop}
               className="rounded-lg bg-white/6 px-3.5 py-2 font-display text-sm font-bold uppercase tracking-wide text-white/80 hover:bg-white/10 hover:text-white"
             >
-              ← Top islands
+              ← Player count
             </button>
 
             {/* Island banner */}
@@ -399,10 +493,12 @@ const Islands = () => {
                 </h2>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {info.creatorCode && (
-                    <span className="rounded-md bg-white/8 px-2 py-0.5 text-xs font-semibold text-white/75">by {info.creatorCode}</span>
+                    <span className="rounded-md bg-white/8 px-2 py-0.5 text-xs font-semibold text-white/75">
+                      {isEpic ? 'Made by Epic Games' : `by ${info.creatorCode}`}
+                    </span>
                   )}
                   <span className="rounded-md bg-white/8 px-2 py-0.5 font-mono text-xs font-semibold text-white/75">{info.code}</span>
-                  {info.createdIn && (
+                  {info.createdIn && !isEpic && (
                     <span className="rounded-md bg-white/8 px-2 py-0.5 text-xs font-semibold text-white/75">Made in {info.createdIn}</span>
                   )}
                   {(info.tags ?? []).slice(0, 6).map(t => (
@@ -410,7 +506,7 @@ const Islands = () => {
                   ))}
                 </div>
               </div>
-              {info.creatorCode && (
+              {info.creatorCode && !isEpic && (
                 <a
                   href={`https://www.fortnite.com/@${encodeURIComponent(info.creatorCode)}/${info.code}`}
                   target="_blank"
@@ -429,10 +525,10 @@ const Islands = () => {
                 color="#14b8d6"
                 aside="Hourly data"
                 big={[
-                  { label: 'Players this hour', value: formatNumber(latest(hourly.peakCCU)) },
-                  { label: 'Peak players',      value: formatNumber(maxOf(hourly.peakCCU)) },
-                  { label: 'Plays',             value: formatNumber(sumOf(hourly.plays)) },
-                  { label: 'Minutes played',    value: formatNumber(sumOf(hourly.minutesPlayed)) },
+                  { label: 'Players now',    value: formatNumber(playersNow) },
+                  { label: 'Peak players',   value: formatNumber(maxOf(day?.peakCCU)) },
+                  { label: 'Plays',          value: formatNumber(sumOf(day?.plays)) },
+                  { label: 'Minutes played', value: formatNumber(sumOf(day?.minutesPlayed)) },
                 ]}
               />
               <StatPanel
@@ -458,23 +554,17 @@ const Islands = () => {
             <section className="overflow-hidden rounded-xl border border-white/8 bg-[#17181d]">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
                 <h3 className="font-display text-2xl font-extrabold uppercase leading-none">Peak players</h3>
-                <div className="flex gap-1.5">
-                  {([['hour', '24 hours'], ['day', '7 days']] as const).map(([value, labelText]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setRange(value)}
-                      className={`rounded-lg px-3 py-1.5 text-sm font-bold transition-colors ${
-                        range === value ? 'bg-white text-black' : 'bg-white/6 text-white/75 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      {labelText}
-                    </button>
-                  ))}
-                </div>
+                <Toggle options={[['day', '24 hours'], ['week', '7 days']] as const} value={range} onChange={setRange} />
               </div>
               <div className="px-2 pb-2 pt-3 md:px-4">
-                <PlayerChart key={range} points={(range === 'hour' ? hourly.peakCCU : daily.peakCCU) ?? []} range={range} />
+                <LineChart
+                  key={range}
+                  times={chartPoints.map(p => p.timestamp)}
+                  lines={[{ label: 'Peak players', color: '#00d4ff', values: chartPoints.map(p => p.value) }]}
+                  axisLabel={range === 'day' ? hourLabel : dateLabel}
+                  hoverLabel={fullLabel}
+                  ariaLabel={`Peak players over the last ${range === 'day' ? '24 hours' : '7 days'}`}
+                />
               </div>
             </section>
 
